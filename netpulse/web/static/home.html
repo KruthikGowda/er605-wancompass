@@ -21,6 +21,7 @@
     .muted, .meta { color:var(--muted); }
     .meta, label, .pill { font-size:.9rem; }
     .wan-list, .workspace { display:grid; gap:12px; }
+    .side { display:grid; gap:12px; min-width:0; }
     .wan-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); margin-bottom:20px; }
     .wan { padding:12px 15px; border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow-wrap:anywhere; }
     .wan strong { display:block; }
@@ -28,6 +29,7 @@
     .mode { border-top:4px solid var(--green); }
     .pill { padding:2px 9px; border-radius:999px; background:var(--good); color:var(--green); font-weight:650; }
     form { display:grid; gap:11px; margin-top:16px; }
+    [hidden] { display:none !important; }
     label { display:grid; gap:5px; font-weight:650; }
     input, select, button { min-height:44px; font:inherit; border-radius:8px; }
     input, select { width:100%; min-width:0; padding:8px 10px; border:1px solid var(--line); color:var(--ink); background:var(--surface); }
@@ -49,6 +51,11 @@
     #availability, #feedback { margin-top:10px; }
     .error { color:var(--bad); }
     .warning { color:var(--warn); }
+    button.block { background:#8b352f; border-color:#8b352f; }
+    #attention { margin-bottom:12px; border-left:4px solid var(--warn); }
+    #access-health, #access-feedback { margin-top:10px; }
+    #access-feedback:empty { display:none; }
+    #pause-records button { margin-top:8px; }
     .verified { color:var(--green); }
     .stack + .stack { border-top:1px solid var(--line); margin-top:16px; padding-top:16px; }
     ul { margin:10px 0 0; padding:0; list-style:none; }
@@ -68,6 +75,7 @@
 <main>
   <header><h1>HomePi</h1><nav aria-label="Dashboard"><a href="/">Full NetPulse dashboard</a><button type="button" id="sign-out" class="secondary">Sign out</button></nav></header>
   <section class="wan-list" id="connections" aria-label="WAN connections"><p class="muted">Checking WAN health…</p></section>
+  <section class="pane" id="attention" aria-labelledby="attention-title" hidden><h2 id="attention-title">Needs attention</h2><ul id="attention-items"></ul></section>
   <div class="workspace">
     <section class="pane mode" aria-labelledby="devices-title">
       <h2 id="devices-title">Find a device</h2>
@@ -88,13 +96,28 @@
         </form>
         <p id="availability" class="meta muted"></p>
         <p id="reserve-link" class="meta" hidden><a href="/#devices">Open NetPulse device reservations</a></p>
+        <p class="meta"><a href="#internet-controls" id="device-access">Manage internet access</a></p>
       </div>
       <p id="feedback" role="status" hidden></p>
     </section>
-    <section class="pane" aria-label="Timed WAN activity">
-      <div class="stack"><h2>Active timers</h2><ul id="timers"></ul></div>
-      <div class="stack"><h2>Recent changes</h2><ul id="returns"></ul></div>
-    </section>
+    <div class="side">
+      <section class="pane mode" id="internet-controls" aria-labelledby="access-title">
+        <h2 id="access-title">Internet controls</h2>
+        <form id="access-form">
+          <label for="access-target">Target<select id="access-target" required><option value="">Choose a device or saved group</option></select></label>
+          <label for="access-action">Action<select id="access-action" required><option value="">Choose an action</option></select></label>
+          <label for="access-duration" id="duration-field" hidden>Duration<select id="access-duration" disabled></select></label>
+          <button type="submit" id="access-review" disabled>Review action</button>
+        </form>
+        <p id="access-health" class="meta muted">Checking available controls…</p>
+        <p id="access-feedback" role="status"></p>
+      </section>
+      <section class="pane" aria-label="Active and recent controls">
+        <div class="stack"><h2>Saved internet blocks</h2><ul id="pause-records"></ul></div>
+        <div class="stack"><h2>Active WAN timers</h2><ul id="timers"></ul></div>
+        <div class="stack"><h2>Recent changes</h2><ul id="returns"></ul></div>
+      </section>
+    </div>
   </div>
   <p id="last-check" class="meta muted" role="status"></p>
   <dialog id="confirmation" class="pane" aria-labelledby="confirm-title">
@@ -103,6 +126,13 @@
     <p id="confirm-effect" class="meta muted"></p>
     <form method="dialog"><footer><button class="secondary" value="cancel" autofocus>Cancel</button><button value="apply" id="confirm-apply">Apply for 1 hour</button></footer></form>
   </dialog>
+  <dialog id="access-confirmation" class="pane" aria-labelledby="access-confirm-title">
+    <h2 id="access-confirm-title">Review action</h2>
+    <p id="access-confirm-summary"></p>
+    <ul id="access-confirm-members" aria-label="Affected devices"></ul>
+    <p id="access-confirm-effect" class="meta muted"></p>
+    <form method="dialog"><footer><button class="secondary" value="cancel" autofocus>Cancel</button><button value="apply" id="access-confirm-apply">Apply</button></footer></form>
+  </dialog>
 </main>
 <script>
   const el = id => document.getElementById(id);
@@ -110,6 +140,10 @@
   const dialog = el('confirmation');
   const states = {HEALTHY:'Healthy', DEGRADED:'Degraded', BAD:'Bad', OFFLINE:'Down', UNKNOWN:'Collecting data'};
   let snapshot = null, clockOffset = 0, refreshPending = false, actionPending = false, controlsReady = false;
+  let access = null, catalog = null, telemetryStale = true;
+  const accessTarget = el('access-target'), accessAction = el('access-action'), accessDuration = el('access-duration');
+  const pauseDurations = [[900,'15 minutes'], [3600,'1 hour'], [21600,'6 hours'], [0,'Until unblocked']];
+  const wanDurations = [[3600,'1 hour'], [21600,'6 hours'], [86400,'24 hours'], [604800,'7 days'], [0,'Until changed']];
   let selectedMac = '', resultsLimit = 8, resultSignature = '', favoriteMacs = new Set();
   let labels = {WAN1:'WAN1', WAN2:'WAN2', AUTO:'Auto'};
   let timerNodes = [];
@@ -122,6 +156,7 @@
   const label = route => route?.endsWith('_ONLY') ? `Only ${labels[route.slice(0, -5)] || route.slice(0, -5)}` : labels[route] || route || 'Unknown';
   const deviceName = item => item.label || item.name || item.ip || item.mac;
   const selectedDevice = () => snapshot?.devices.find(item => item.mac === selectedMac);
+  const pauseFor = mac => access?.records.find(item => item.mac === mac);
 
   function text(tag, value, css) {
     const node = document.createElement(tag);
@@ -141,11 +176,12 @@
 
   function updateControls() {
     const item = selectedDevice();
-    const eligible = item && item.reserved && item.ip && !item.protected;
+    const eligible = item && item.reserved && item.ip && !item.protected && !pauseFor(item.mac);
     wan.disabled = actionPending || !controlsReady || !eligible;
     el('review').disabled = wan.disabled || !wan.value;
     el('return-now').disabled = wan.disabled || (item.route === 'AUTO' && !item.np_rule_drift);
     el('rename-form').querySelector('button').disabled = actionPending || !item;
+    updateAccessControls();
   }
 
   function routeEvidence(item) {
@@ -203,18 +239,121 @@
       'Last listed': item.last_seen ? date(item.last_seen) : 'Unknown',
       'WAN preference': label(item.route),
       'Router check': routeEvidence(item),
+      'IPv4 access': access ? (pauseFor(item.mac) ? pauseStatus(pauseFor(item.mac)) : 'No saved HomePi block') : 'Block status unavailable',
     };
     if (item.group) facts.Group = item.group;
     if (due) facts['Return to Auto'] = due > now() ? date(due) : 'Awaiting router confirmation';
     el('device-facts').replaceChildren(...Object.entries(facts).flatMap(([name, value]) => [text('dt', name), text('dd', value)]));
     const group = snapshot.groups?.find(entry => entry.members?.includes(item.mac));
     el('availability').textContent = controlsReady ? (item.protected ? 'The Pi is protected from route changes.' :
+      pauseFor(item.mac) ? 'Unblock this device before changing its WAN preference.' :
       !item.reserved ? 'Reserve this device in the full NetPulse dashboard before changing its route.' :
       group?.smart_routing_enabled ? 'A manual route change pauses Smart WAN for this device’s group.' :
       'NetPulse must be running to return a timed preference to Auto.') :
       snapshot.control.reason || 'Router controls are waiting for fresh NetPulse data.';
     el('reserve-link').hidden = item.reserved || item.protected;
     updateControls();
+  }
+
+  function accessLabel(action) {
+    return ({pause:'Block IPv4 internet', resume:'Unblock IPv4 internet', auto:'Return to Auto',
+      prefer_wan1:`Prefer ${label('WAN1')}`, prefer_wan2:`Prefer ${label('WAN2')}`})[action] || 'Review action';
+  }
+
+  function pauseStatus(record) {
+    if (record.status === 'error') return 'Router state needs review';
+    if (record.status !== 'paused') return 'Waiting for router verification';
+    if (record.expires_at && record.expires_at <= now()) return 'Unblock pending';
+    return 'Block rule verified';
+  }
+
+  function chosenTarget() {
+    const [type, key] = accessTarget.value.split(':', 2);
+    if (type === 'device' && selectedDevice()?.mac === key) return {mac:key};
+    if (type === 'group' && snapshot?.groups.some(group => group.id === Number(key))) return {id:Number(key)};
+    return null;
+  }
+
+  function accessAvailability(action, target) {
+    if (!target || !action) return {enabled:false, reason:'Choose a device or saved group and an action.'};
+    if (!access || telemetryStale) return {enabled:false, reason:'Waiting for fresh internet-control status.'};
+    const group = target.id == null ? null : snapshot.groups.find(item => item.id === target.id);
+    const macs = group ? group.members : [target.mac];
+    if (action === 'resume') {
+      const hasSavedBlock = macs.some(mac => pauseFor(mac));
+      return {enabled:Boolean(access.state.cleanup_enabled && hasSavedBlock),
+        reason:!hasSavedBlock ? 'There is no saved HomePi block for this target.' :
+          access.state.cleanup_enabled ? 'Review the saved rules that HomePi will remove.' : access.state.reason || 'Unblock is temporarily locked.'};
+    }
+    if (!macs.length) return {enabled:false, reason:'Add devices to this group in NetPulse first.'};
+    if (macs.some(mac => snapshot.devices.find(item => item.mac === mac)?.protected)) {
+      return {enabled:false, reason:'The selection includes a protected device.'};
+    }
+    if (macs.some(mac => pauseFor(mac))) return {enabled:false, reason:'Unblock the affected devices before applying this action.'};
+    if (snapshot.inventory_stale || !snapshot.ready) return {enabled:false, reason:'Waiting for a fresh router device list.'};
+    const capability = catalog?.actions.find(item => item.id === action);
+    if (action === 'pause' && !access.state.enabled) return {enabled:false, reason:access.state.reason};
+    if (!capability?.enabled || !catalog.enabled) return {enabled:false, reason:capability?.reason || catalog?.reason || 'This action is unavailable.'};
+    return {enabled:true, reason:action === 'pause' ? 'This blocks IPv4 internet through the ER605. Timed unblocking needs the Pi running.' :
+      'Review every device and any reservation the router needs.'};
+  }
+
+  function updateAccessControls() {
+    const action = accessAction.value;
+    const target = chosenTarget();
+    const duration = action === 'pause' ? pauseDurations : action.startsWith('prefer_') ? wanDurations : null;
+    el('duration-field').hidden = !duration;
+    accessDuration.disabled = !duration || actionPending;
+    if (duration) {
+      setOptions(accessDuration, 'Choose a duration', duration.map(([seconds, label]) => [String(seconds), label]));
+      if (!accessDuration.value) accessDuration.value = '3600';
+    }
+    const capability = accessAvailability(action, target);
+    el('access-review').disabled = actionPending || !capability.enabled;
+    el('access-review').classList.toggle('block', action === 'pause');
+    el('access-health').textContent = capability.reason;
+    accessTarget.disabled = actionPending;
+    accessAction.disabled = actionPending || !target;
+    for (const button of el('pause-records').querySelectorAll('button')) {
+      button.disabled = actionPending || !accessAvailability('resume', {mac:button.dataset.unblockMac}).enabled;
+    }
+  }
+
+  function renderAccess() {
+    const item = selectedDevice();
+    const groups = snapshot.groups || [];
+    const targets = groups.map(group => [`group:${group.id}`, `${group.name} · ${group.members.length} devices`]);
+    if (item) targets.unshift([`device:${item.mac}`, deviceName(item)]);
+    setOptions(accessTarget, 'Choose a device or saved group', targets);
+    setOptions(accessAction, 'Choose an action', ['pause','resume','prefer_wan1','prefer_wan2','auto'].map(action => [action, accessLabel(action)]));
+    const rows = (access?.records || []).map(record => {
+      const row = document.createElement('li');
+      const item = snapshot.devices.find(device => device.mac === record.mac);
+      const name = item ? deviceName(item) : record.label || record.ip || record.mac;
+      const end = record.expires_at ? `Due ${date(record.expires_at)}` : 'Until unblocked';
+      const button = text('button', 'Review unblock', 'secondary');
+      button.type = 'button';
+      button.dataset.unblockMac = record.mac;
+      button.setAttribute('aria-label', `Review unblock for ${name}`);
+      row.append(text('strong', name), text('p', `${pauseStatus(record)} · ${end}`, 'meta muted'), button);
+      return row;
+    });
+    el('pause-records').replaceChildren(...(rows.length ? rows : [text('li', access ? 'No saved internet blocks.' : 'Internet block status is unavailable.', 'muted')]));
+    updateAccessControls();
+  }
+
+  function renderAttention() {
+    const warnings = [];
+    if (telemetryStale) warnings.push('NetPulse data is stale or unavailable. Wait for a fresh status before making changes.');
+    if (access && !access.state.enabled) warnings.push(access.state.reason || 'New IPv4 internet blocks are unavailable.');
+    if (access?.records.some(record => record.status !== 'paused' || (record.expires_at && record.expires_at <= now()))) {
+      warnings.push('A saved internet block needs verification. Check Saved internet blocks before retrying.');
+    }
+    if (snapshot?.devices.some(item => item.route_expires_at && item.route_expires_at <= now())) {
+      warnings.push('A WAN timer is past due. Check Active WAN timers for router confirmation.');
+    }
+    el('attention-items').replaceChildren(...warnings.map(value => text('li', value)));
+    el('attention').hidden = !warnings.length;
   }
 
   function showFeedback(message, error = false) {
@@ -250,17 +389,21 @@
     el('timers').replaceChildren(...(timers.length ? timers : [text('li', 'No active timed preferences.', 'muted')]));
     updateTimers();
 
-    const changes = inventory.route_history.slice(0, 6).map(item => {
+    const audit = [...inventory.route_history, ...(access?.history || [])].sort((left, right) => right.ts - left.ts);
+    const changes = audit.slice(0, 8).map(item => {
       const row = document.createElement('li');
       const found = devices.get(item.mac);
-      const name = found ? deviceName(found) : item.ip || item.mac;
+      const name = found ? deviceName(found) : pauseFor(item.mac)?.label || item.ip || item.mac;
       const succeeded = item.result === 'applied';
       const auto = item.new_route === 'AUTO';
-      const outcome = succeeded ? (auto ? 'Returned to Auto' : `Set to ${label(item.new_route)}`) : 'Change was not verified';
-      const actor = item.actor === 'system expiry' ? 'Automatic expiry' : item.actor === 'smart automation' ? 'Smart WAN' :
-        item.actor?.startsWith('telegram') ? 'Telegram' : 'Dashboard';
+      const accessEvent = item.action === 'pause' || item.action === 'resume';
+      const outcome = accessEvent ? (succeeded ? (item.action === 'pause' ? 'IPv4 block rule verified' : 'IPv4 block removed') :
+        'Internet control needs review') : succeeded ? (auto ? 'Returned to Auto' : `Set to ${label(item.new_route)}`) : 'Change was not verified';
+      const actor = item.automatic || item.actor === 'system expiry' ? 'Automatic expiry' : item.actor === 'smart automation' ? 'Smart WAN' :
+        item.actor?.startsWith('telegram') ? 'Telegram' : accessEvent ? 'Internet access' : 'Dashboard';
+      const transition = accessEvent ? '' : ` · ${label(item.old_route)} → ${label(item.new_route)}`;
       row.append(text('p', `${name} · ${outcome}`, succeeded ? 'verified' : 'warning'),
-        text('p', `${date(item.ts)} · ${actor} · ${label(item.old_route)} → ${label(item.new_route)}`, 'meta muted'));
+        text('p', `${date(item.ts)} · ${actor}${transition}`, 'meta muted'));
       return row;
     });
     el('returns').replaceChildren(...(changes.length ? changes : [text('li', 'No recent route changes.', 'muted')]));
@@ -284,12 +427,16 @@
     if (refreshPending) return;
     refreshPending = true;
     try {
-      const [{data:status}, {data:inventory, serverTime}] = await Promise.all([api('/api/status'), api('/api/devices')]);
+      const [{data:status}, {data:inventory, serverTime}, pauseResult, actionsResult] = await Promise.all([
+        api('/api/status'), api('/api/devices'), api('/api/devices/paused').catch(() => null), api('/api/actions').catch(() => null)]);
       if (Number.isFinite(serverTime)) clockOffset = serverTime - Date.now();
       snapshot = inventory;
+      access = pauseResult?.data || null;
+      catalog = actionsResult?.data || null;
       const wans = status.wans.filter(item => ['WAN1','WAN2'].includes(item.name));
       labels = {WAN1:'WAN1', WAN2:'WAN2', AUTO:'Auto', ...Object.fromEntries(wans.map(item => [item.name, item.label || item.name]))};
       const statusAge = status.updated == null ? Infinity : now() - status.updated;
+      telemetryStale = statusAge > 120;
       const cards = wans.map(item => {
         const card = document.createElement('div');
         card.className = 'wan';
@@ -301,10 +448,14 @@
       setOptions(wan, 'Choose a WAN', wans.map(item => [item.name, `${label(item.name)} · ${item.name}`]));
       controlsReady = Boolean(inventory.control.enabled && inventory.ready && !inventory.inventory_stale);
       renderDevices();
+      renderAccess();
       renderRoutes(inventory);
+      renderAttention();
       el('last-check').textContent = statusAge > 120 ? 'Waiting for a fresh NetPulse status update.' : '';
     } catch {
       controlsReady = false;
+      telemetryStale = true;
+      renderAttention();
       el('availability').textContent = 'NetPulse status is unavailable. Controls will unlock after a successful refresh.';
       el('last-check').textContent = 'Connection lost. Any displayed data is from the last successful refresh.';
     } finally {
@@ -352,6 +503,63 @@
     }
   }
 
+  function accessNotice(value, error = false) {
+    el('access-feedback').textContent = value;
+    el('access-feedback').className = error ? 'error' : 'verified';
+  }
+
+  function confirmAccess(preview, action, seconds) {
+    const review = el('access-confirmation');
+    const durations = action === 'pause' ? pauseDurations : wanDurations;
+    const duration = ['resume','auto'].includes(action) ? '' : durations.find(([value]) => value === seconds)?.[1];
+    el('access-confirm-title').textContent = accessLabel(action);
+    el('access-confirm-summary').textContent = [preview.group, `${preview.members.length} device${preview.members.length === 1 ? '' : 's'}`, duration].filter(Boolean).join(' · ');
+    el('access-confirm-members').replaceChildren(...preview.members.map(member => {
+      const row = document.createElement('li');
+      row.append(text('strong', member.name || member.mac),
+        text('p', [member.ip, member.mac, member.reservation_needed ? 'DHCP reservation will be created' : ''].filter(Boolean).join(' · '), 'meta muted'));
+      return row;
+    }));
+    el('access-confirm-effect').textContent = preview.effect;
+    const confirmButton = el('access-confirm-apply');
+    confirmButton.classList.toggle('block', action === 'pause');
+    confirmButton.textContent = action === 'pause' ? 'Confirm block' : action === 'resume' ? 'Confirm unblock' : 'Apply preference';
+    review.returnValue = 'cancel';
+    review.showModal();
+    return new Promise(resolve => review.addEventListener('close', () => resolve(review.returnValue === 'apply'), {once:true}));
+  }
+
+  async function runAccessAction(action, target, seconds, trigger) {
+    if (actionPending || !accessAvailability(action, target).enabled) return;
+    actionPending = true;
+    updateControls();
+    try {
+      accessNotice('Preparing the review…');
+      // Cleanup uses the dedicated API so it can remain available when new blocks are off.
+      const cleanup = action === 'resume';
+      const grouped = target.id != null;
+      const previewPath = cleanup ? (grouped ? '/api/device-groups/pause/preview' : '/api/devices/pause/preview') : '/api/actions/preview';
+      const payload = cleanup ? target : grouped ? {group_id:target.id} : {macs:[target.mac]};
+      const {data:preview} = await api(previewPath, {...payload, action, duration_seconds:seconds});
+      if (!preview.members?.length) throw new Error('The router did not return any affected devices.');
+      accessNotice('');
+      if (!await confirmAccess(preview, action, seconds)) return;
+      accessNotice('Applying and verifying the router change…');
+      const {data:result} = await api(cleanup ? '/api/devices/pause/apply' : '/api/actions/apply', {token:preview.token, confirmed:true});
+      if (!result.applied) throw new Error('The router did not confirm the change.');
+      const count = result.count;
+      accessNotice(`${count} device${count === 1 ? '' : 's'} updated. ${result.detail || 'The router verified the change.'}`);
+    } catch (error) {
+      accessNotice(error.message, true);
+    } finally {
+      actionPending = false;
+      await refresh();
+      updateControls();
+      if (trigger.isConnected && !trigger.disabled) trigger.focus();
+      else if (!accessTarget.disabled) accessTarget.focus();
+    }
+  }
+
   el('device-search').addEventListener('input', () => { resultsLimit = 8; renderDevices(); });
   el('favorites-filter').addEventListener('click', event => {
     event.currentTarget.setAttribute('aria-pressed', String(event.currentTarget.getAttribute('aria-pressed') !== 'true'));
@@ -368,6 +576,9 @@
     el('device-name').value = selectedDevice()?.label || '';
     showFeedback('');
     renderDevices();
+    renderAccess();
+    accessTarget.value = `device:${selectedMac}`;
+    updateAccessControls();
     el('device-title').focus();
   });
   el('favorite').addEventListener('click', () => {
@@ -399,6 +610,21 @@
     changeRoute(wan.value, el('review'));
   });
   el('return-now').addEventListener('click', event => changeRoute('AUTO', event.currentTarget));
+  el('device-access').addEventListener('click', () => {
+    accessTarget.value = `device:${selectedMac}`;
+    updateAccessControls();
+  });
+  el('access-form').addEventListener('change', updateAccessControls);
+  el('access-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const action = accessAction.value;
+    const duration = accessDuration.disabled ? 0 : Number(accessDuration.value);
+    runAccessAction(action, chosenTarget(), duration, el('access-review'));
+  });
+  el('pause-records').addEventListener('click', event => {
+    const button = event.target.closest('button[data-unblock-mac]');
+    if (button) runAccessAction('resume', {mac:button.dataset.unblockMac}, 0, button);
+  });
   el('sign-out').addEventListener('click', async () => {
     try { await api('/logout', {}); location.replace('/login?next=%2Fhome'); }
     catch (error) { showFeedback(error.message, true); }

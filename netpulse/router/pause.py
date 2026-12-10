@@ -81,6 +81,9 @@ class PauseControl:
     def records(self):
         return self.store.list()
 
+    def history(self, limit=20):
+        return self.store.audit_tail(limit)
+
     def _fresh_snapshot(self, allow_disabled=False):
         status = self.state()
         if status["kill_switch"] or (not allow_disabled and not status["enabled"]):

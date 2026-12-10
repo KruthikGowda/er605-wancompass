@@ -20,6 +20,14 @@ Old buttons expire; changes to a reviewed target require a new confirmation.
 
 ## Dashboard
 
+In **HomePi**, use **Find a device** and open **Manage internet access**, or select a saved
+group under **Internet controls**. The confirmation lists the affected devices, duration, and
+any DHCP reservations before writing. **Saved internet blocks** includes devices that are no
+longer in the current DHCP list, so their saved rules can still be reviewed for removal.
+**Recent changes** distinguishes verified manual unblocks from timed expiry. **Needs attention**
+flags overdue cleanup and unavailable controls. It does not treat an elapsed timer as a verified
+unblock. The block and unblock controls operate on IPv4 Internet access through the ER605.
+
 Select devices, or choose **Manage** on one device or **Choose action** on a group.
 The shared action panel shows the available choices. **Review action** lists every
 target and any required DHCP reservations before confirmation. Device details and
