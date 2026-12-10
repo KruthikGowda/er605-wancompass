@@ -8,20 +8,25 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import hmac
+import ipaddress
 import json
 import logging
 import re
+import ssl
 import sqlite3
 import threading
 import time
 from collections import deque
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from netpulse.storage import sqlite
 from netpulse.web import report
+from netpulse.web.session import BrowserSessions
 from netpulse.router.er605 import RouterError
 from netpulse.router.control import (ControlError, observed_netpulse_route,
                                      summarize_group_routes)
@@ -37,6 +42,7 @@ from netpulse.freshness import age_seconds
 log = logging.getLogger(__name__)
 INDEX = Path(__file__).with_name("static") / "index.html"
 HOME = INDEX.with_name("home.html")
+LOGIN = INDEX.with_name("login.html")
 MAX_POINTS = 720
 AUTH_FAILURE_LIMIT = 8
 AUTH_FAILURE_WINDOW_SECONDS = 300
@@ -81,11 +87,24 @@ def _password_matches(header: str | None, auth) -> bool:
     try:
         decoded = base64.b64decode(header[6:], validate=True).decode("utf-8")
         username, password = decoded.split(":", 1)
-        expected_user, salt, digest, iterations = auth
-        actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
-        return hmac.compare_digest(username, expected_user) and hmac.compare_digest(actual, digest)
+        return _credential_matches(username, password, auth)
     except (ValueError, UnicodeDecodeError):
         return False
+
+
+def _credential_matches(username, password, auth):
+    expected_user, salt, digest, iterations = auth
+    actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+    return hmac.compare_digest(username.encode(), expected_user.encode()) and hmac.compare_digest(actual, digest)
+
+
+def _login_destination(value):
+    if value in ("/", "/home", "/index.html"):
+        return value
+    if value == "/report" or (value.startswith("/report?") and value.isascii()
+                              and not any(ord(ch) < 32 or ord(ch) == 127 for ch in value)):
+        return value
+    return "/home"
 
 
 class _AuthRateLimiter:
@@ -132,11 +151,88 @@ class _AuthRateLimiter:
 def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None):
     auth = _read_auth_file(auth_file)
     auth_limiter = _AuthRateLimiter()
+    sessions = BrowserSessions()
 
     class Handler(BaseHTTPRequestHandler):
-        def _authorized(self) -> bool:
+        def _secure_transport(self):
+            return isinstance(self.connection, ssl.SSLSocket) or (
+                ipaddress.ip_address(self.client_address[0]).is_loopback
+                and self.headers.get("X-Forwarded-Proto") == "https")
+
+        def _cookie_name(self):
+            return "__Host-netpulse-session" if self._secure_transport() else "netpulse-session"
+
+        def _session_token(self):
+            try:
+                cookie = SimpleCookie(self.headers.get("Cookie", "")).get(self._cookie_name())
+            except CookieError:
+                return None
+            return cookie.value if cookie else None
+
+        def _cookie(self, token, max_age):
+            secure = "; Secure" if self._secure_transport() else ""
+            return f"{self._cookie_name()}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}"
+
+        def _same_origin(self):
+            scheme = "https" if self._secure_transport() else "http"
+            return self.headers.get("Origin") == f"{scheme}://{self.headers.get('Host')}"
+
+        def _redirect(self, location, cookie=None):
+            headers = {"Location": location}
+            if cookie:
+                headers["Set-Cookie"] = cookie
+            self._send(303, b"", "text/plain", headers)
+
+        def _login_page(self, destination, message="", code=200, retry_after=0):
+            page = LOGIN.read_text(encoding="utf-8")
+            page = page.replace("{{destination}}", html.escape(destination, quote=True))
+            page = page.replace("{{error}}", html.escape(message))
+            headers = {"Retry-After": str(retry_after)} if retry_after else None
+            self._send(code, page.encode("utf-8"), "text/html; charset=utf-8", headers,
+                       referrer_policy="same-origin")
+
+        def _login(self):
+            if not self._same_origin():
+                self._send(403, b"Sign-in requires a same-origin request.", "text/plain")
+                return
+            if auth is None:
+                self._redirect("/home")
+                return
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 4096 or self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                    raise ValueError
+                form = parse_qs(self.rfile.read(size).decode("utf-8"), max_num_fields=3, keep_blank_values=True)
+                destination = _login_destination(form.get("next", ["/home"])[0])
+                username = form["username"][0]
+                password = form["password"][0]
+            except (KeyError, ValueError, UnicodeError):
+                self._login_page("/home", "Enter your NetPulse username and password.", 400)
+                return
+            address = str(self.client_address[0])
+            retry = auth_limiter.retry_after(address)
+            if retry:
+                self._login_page(destination, "Too many attempts. Try again in a few minutes.", 429, retry)
+            elif not _credential_matches(username, password, auth):
+                auth_limiter.failed(address)
+                self._login_page(destination, "The username or password is incorrect.", 401)
+            else:
+                auth_limiter.succeeded(address)
+                token = sessions.create(self._session_token())
+                self._redirect(destination, self._cookie(token, sessions.max_seconds))
+
+        def _authorized(self, page=None, *, touch=False) -> bool:
             if auth is None:
                 return True
+            if sessions.valid(self._session_token(), touch=touch):
+                return True
+            browser = self.headers.get("Sec-Fetch-Site") is not None or self.headers.get("X-NetPulse-Session") == "1"
+            if page and (browser or "text/html" in self.headers.get("Accept", "")):
+                self._redirect("/login?" + urlencode({"next": _login_destination(page)}))
+                return False
+            if browser:
+                self._json({"error": "Your session expired. Sign in again."}, 401)
+                return False
             address = str(self.client_address[0])
             retry_after = auth_limiter.retry_after(address)
             if retry_after:
@@ -146,10 +242,12 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return False
-            if _password_matches(self.headers.get("Authorization"), auth):
+            authorization = self.headers.get("Authorization")
+            if _password_matches(authorization, auth):
                 auth_limiter.succeeded(address)
                 return True
-            auth_limiter.failed(address)
+            if authorization:
+                auth_limiter.failed(address)
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="NetPulse", charset="UTF-8"')
             self.send_header("Cache-Control", "no-store")
@@ -158,10 +256,18 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
             return False
 
         def do_GET(self):
-            if not self._authorized():
-                return
             url = urlparse(self.path)
             q = parse_qs(url.query)
+            if url.path == "/login":
+                destination = _login_destination(q.get("next", ["/home"])[0])
+                if auth is None or sessions.valid(self._session_token()):
+                    self._redirect(destination)
+                else:
+                    self._login_page(destination)
+                return
+            page = self.path if url.path in ("/", "/index.html", "/home", "/report") else None
+            if not self._authorized(page, touch=page is not None):
+                return
             try:
                 if url.path in ("/", "/index.html"):
                     self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
@@ -499,9 +605,22 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
                 self._send(500, b"internal error", "text/plain")
 
         def do_POST(self):
-            if not self._authorized():
-                return
             url = urlparse(self.path)
+            if url.path == "/login":
+                self._login()
+                return
+            if url.path == "/logout":
+                if not self._same_origin():
+                    self._send(403, b"Sign-out requires a same-origin request.", "text/plain")
+                else:
+                    sessions.revoke(self._session_token())
+                    self._send(204, b"", "text/plain", {"Set-Cookie": self._cookie("", 0)})
+                return
+            if sessions.valid(self._session_token()) and not self._same_origin():
+                self._json({"error": "Dashboard actions require a same-origin request."}, 403)
+                return
+            if not self._authorized(touch=True):
+                return
             # Only accept actions from the dashboard itself, not from other websites (CSRF).
             origin = self.headers.get("Origin")
             if origin and urlparse(origin).netloc != self.headers.get("Host"):
@@ -872,16 +991,18 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
         def _json(self, obj, code: int = 200) -> None:
             self._send(code, json.dumps(obj).encode(), "application/json")
 
-        def _send(self, code: int, body: bytes, ctype: str, extra_headers: dict | None = None) -> None:
+        def _send(self, code: int, body: bytes, ctype: str, extra_headers: dict | None = None,
+                  *, referrer_policy="no-referrer") -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
-            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Referrer-Policy", referrer_policy)
             for k, v in (extra_headers or {}).items():
                 self.send_header(k, v)
-            self.send_header("Content-Length", str(len(body)))
+            if code != 204:
+                self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
