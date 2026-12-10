@@ -36,6 +36,7 @@ from netpulse.freshness import age_seconds
 
 log = logging.getLogger(__name__)
 INDEX = Path(__file__).with_name("static") / "index.html"
+HOME = INDEX.with_name("home.html")
 MAX_POINTS = 720
 AUTH_FAILURE_LIMIT = 8
 AUTH_FAILURE_WINDOW_SECONDS = 300
@@ -164,6 +165,8 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
             try:
                 if url.path in ("/", "/index.html"):
                     self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+                elif url.path == "/home":
+                    self._send(200, HOME.read_bytes(), "text/html; charset=utf-8")
                 elif url.path == "/api/status":
                     self._json(board.get())
                 elif url.path == "/api/actions":
