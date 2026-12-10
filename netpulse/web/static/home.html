@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f4ee">
+  <title>HomePi · NetPulse</title>
+  <style>
+    :root { color-scheme:light; --paper:#f5f4ee; --surface:#fffef9; --ink:#192820; --muted:#526359; --line:#cbd2c6; --green:#204e3c; --good:#e1ede3; --warn:#774616; --bad:#982e32; --radius:18px; }
+    *, *::before, *::after { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--paper); font:1rem/1.55 'Segoe UI',sans-serif; }
+    main { max-width:960px; padding:clamp(16px,4vw,38px); margin:auto; }
+    header, .section-head { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px 20px; }
+    header { border-bottom:1px solid var(--line); margin-bottom:20px; padding-bottom:10px; }
+    h1,h2,p,dl,dd { margin:0; }
+    h1 { font:500 clamp(2.6rem,9vw,4.25rem)/1.08 Georgia,serif; letter-spacing:-.06em; }
+    h2 { font-size:1.16rem; line-height:1.3; letter-spacing:-.015em; }
+    a { color:var(--green); text-underline-offset:.22em; }
+    header a { display:inline-flex; align-items:center; min-height:44px; }
+    .muted, .meta { color:var(--muted); }
+    .meta, label, .pill { font-size:.9rem; }
+    .wan-list, .workspace { display:grid; gap:12px; }
+    .wan-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); margin-bottom:20px; }
+    .wan { padding:12px 15px; border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow-wrap:anywhere; }
+    .wan strong { display:block; }
+    .pane { padding:clamp(16px,4vw,26px); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); min-width:0; }
+    .mode { border-top:4px solid var(--green); }
+    .pill { padding:2px 9px; border-radius:999px; background:var(--good); color:var(--green); font-weight:650; }
+    form { display:grid; gap:11px; margin-top:16px; }
+    label { display:grid; gap:5px; font-weight:650; }
+    select, button { min-height:44px; font:inherit; border-radius:8px; }
+    select { width:100%; min-width:0; padding:8px 10px; border:1px solid var(--line); color:var(--ink); background:var(--surface); }
+    button { border:1px solid var(--green); color:white; background:var(--green); padding:8px 16px; font-weight:650; cursor:pointer; }
+    button.secondary { background:var(--surface); color:var(--green); }
+    button:disabled { opacity:.58; cursor:default; }
+    :focus-visible { outline:3px solid #9d541d; outline-offset:3px; }
+    #availability, #feedback { margin-top:10px; }
+    .error { color:var(--bad); }
+    .warning { color:var(--warn); }
+    .verified { color:var(--green); }
+    .stack + .stack { border-top:1px solid var(--line); margin-top:16px; padding-top:16px; }
+    ul { margin:10px 0 0; padding:0; list-style:none; }
+    li { padding:10px 0; overflow-wrap:anywhere; }
+    li + li { border-top:1px solid var(--line); }
+    .entry-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 12px; font-weight:650; }
+    #last-check { margin-top:15px; }
+    dialog { width:min(440px,calc(100% - 26px)); max-height:calc(100dvh - 26px); margin:auto; color:var(--ink); }
+    dialog::backdrop { background:#15251dc0; }
+    dialog dl { display:grid; grid-template-columns:auto 1fr; gap:5px 13px; margin:14px 0; }
+    dialog dd { overflow-wrap:anywhere; font-weight:650; }
+    dialog footer { display:flex; flex-wrap:wrap; justify-content:end; gap:8px; margin-top:16px; }
+    @media (min-width:720px) { .workspace { grid-template-columns:1fr 1.13fr; align-items:start; } }
+  </style>
+</head>
+<body>
+<main>
+  <header><h1>HomePi</h1><a href="/">Full NetPulse dashboard</a></header>
+  <section class="wan-list" id="connections" aria-label="WAN connections"><p class="muted">Checking WAN health…</p></section>
+  <div class="workspace">
+    <section class="pane mode" aria-labelledby="mode-title">
+      <div class="section-head"><h2 id="mode-title">Prefer a WAN</h2><span class="pill">1 hour</span></div>
+      <form id="mode">
+        <label for="device">Device<select id="device" required disabled><option value="">Choose a reserved device</option></select></label>
+        <label for="wan">Connection<select id="wan" required disabled><option value="">Choose a WAN</option></select></label>
+        <button type="submit" id="review" disabled>Review one-hour change</button>
+      </form>
+      <p id="availability" class="meta muted">Checking router controls…</p>
+      <p id="feedback" role="status" hidden></p>
+    </section>
+    <section class="pane" aria-label="Timed WAN activity">
+      <div class="stack"><h2>Active timers</h2><ul id="timers"></ul></div>
+      <div class="stack"><h2>Automatic returns</h2><ul id="returns"></ul></div>
+    </section>
+  </div>
+  <p id="last-check" class="meta muted" role="status"></p>
+  <dialog id="confirmation" class="pane" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Review WAN change</h2>
+    <dl><dt>Device</dt><dd id="confirm-device"></dd><dt>Current</dt><dd id="confirm-current"></dd><dt>Prefer</dt><dd id="confirm-wan"></dd><dt>Duration</dt><dd>1 hour after applying</dd></dl>
+    <p id="confirm-effect" class="meta muted"></p>
+    <form method="dialog"><footer><button class="secondary" value="cancel" autofocus>Cancel</button><button value="apply">Apply for 1 hour</button></footer></form>
+  </dialog>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const device = el('device');
+  const wan = el('wan');
+  const dialog = el('confirmation');
+  const states = {HEALTHY:'Healthy', DEGRADED:'Degraded', BAD:'Bad', OFFLINE:'Down', UNKNOWN:'Collecting data'};
+  let snapshot = null, clockOffset = 0, refreshPending = false, actionPending = false, controlsReady = false;
+  let labels = {WAN1:'WAN1', WAN2:'WAN2', AUTO:'Auto'};
+  let timerNodes = [];
+  const now = () => (Date.now() + clockOffset) / 1000;
+  const date = timestamp => new Date(timestamp * 1000).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  const label = route => labels[route] || route || 'Unknown';
+  const deviceName = item => item.label || item.name || item.ip || item.mac;
+
+  function text(tag, value, css) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    if (css) node.className = css;
+    return node;
+  }
+
+  function setOptions(select, placeholder, choices) {
+    const signature = JSON.stringify(choices);
+    if (select.dataset.choices === signature) return;
+    const prior = select.value;
+    select.replaceChildren(new Option(placeholder, ''), ...choices.map(([value, name]) => new Option(name, value)));
+    if (choices.some(([value]) => value === prior)) select.value = prior;
+    select.dataset.choices = signature;
+  }
+
+  function updateControls() {
+    device.disabled = actionPending || !controlsReady;
+    wan.disabled = device.disabled;
+    el('review').disabled = device.disabled || !device.value || !wan.value;
+  }
+
+  function showFeedback(message, error = false) {
+    const feedback = el('feedback');
+    feedback.textContent = message;
+    feedback.className = error ? 'error' : 'verified';
+    feedback.hidden = !message;
+  }
+
+  function updateTimers() {
+    for (const {item, countdown} of timerNodes) {
+      const remaining = Math.ceil((item.route_expires_at - now()) / 60);
+      countdown.textContent = remaining > 0 ? `${remaining} min left` : 'Awaiting Auto';
+      countdown.className = remaining > 0 ? '' : 'warning';
+    }
+  }
+
+  function renderRoutes(inventory) {
+    const devices = new Map(inventory.devices.map(item => [item.mac, item]));
+    const lastApplied = new Map();
+    for (const entry of inventory.route_history) {
+      if (entry.result === 'applied' && !lastApplied.has(entry.mac)) lastApplied.set(entry.mac, entry);
+    }
+    const active = inventory.devices.filter(item => item.route_expires_at && ['WAN1','WAN2'].includes(item.route));
+    active.sort((left, right) => left.route_expires_at - right.route_expires_at);
+    timerNodes = [];
+    const timers = active.map(item => {
+      const row = document.createElement('li');
+      const top = document.createElement('div');
+      top.className = 'entry-head';
+      const countdown = document.createElement('span');
+      top.append(text('span', `${deviceName(item)} · ${label(item.route)}`), countdown);
+      let verification = 'Router read-back unavailable';
+      const applied = lastApplied.get(item.mac);
+      if (item.np_rule_drift && applied?.new_route === item.route && item.np_rule_checked_at < applied.ts + 1) {
+        verification = 'Waiting for the updated router snapshot';
+      } else if (item.np_rule_stale) verification = 'Router read-back is stale';
+      else if (item.np_rule_drift) verification = `ER605 reports ${label(item.np_rule_route)}`;
+      else if (item.np_rule_checked_at && item.np_rule_route === item.route) verification = 'Preference verified';
+      row.append(top, text('p', `Due ${date(item.route_expires_at)} · ${verification}`, 'meta muted'));
+      timerNodes.push({item, countdown});
+      return row;
+    });
+    el('timers').replaceChildren(...(timers.length ? timers : [text('li', 'No active timed preferences.', 'muted')]));
+    updateTimers();
+
+    const history = inventory.route_history.filter(item => item.actor === 'system expiry' && item.new_route === 'AUTO');
+    const seen = new Set();
+    const returns = [];
+    for (const item of history) {
+      if (seen.has(item.mac)) continue;
+      seen.add(item.mac);
+      const row = document.createElement('li');
+      const found = devices.get(item.mac);
+      const name = found ? deviceName(found) : item.ip || item.mac;
+      const succeeded = item.result === 'applied';
+      row.append(text('p', `${name} · ${succeeded ? 'Returned to Auto' : 'Return to Auto was not verified'}`, succeeded ? 'verified' : 'warning'),
+        text('p', `${date(item.ts)} · ${label(item.old_route)} → Auto`, 'meta muted'));
+      returns.push(row);
+      if (returns.length === 6) break;
+    }
+    el('returns').replaceChildren(...(returns.length ? returns : [text('li', 'No recent automatic returns.', 'muted')]));
+  }
+
+  async function api(path, body) {
+    const options = body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {cache:'no-store'};
+    const response = await fetch(path, options);
+    if (response.ok) return {data:await response.json(), serverTime:Date.parse(response.headers.get('Date'))};
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.error || `NetPulse returned HTTP ${response.status}.`);
+  }
+
+  async function refresh() {
+    if (refreshPending) return;
+    refreshPending = true;
+    try {
+      const [{data:status}, {data:inventory, serverTime}] = await Promise.all([api('/api/status'), api('/api/devices')]);
+      if (Number.isFinite(serverTime)) clockOffset = serverTime - Date.now();
+      snapshot = inventory;
+      const wans = status.wans.filter(item => ['WAN1','WAN2'].includes(item.name));
+      labels = {WAN1:'WAN1', WAN2:'WAN2', AUTO:'Auto', ...Object.fromEntries(wans.map(item => [item.name, item.label || item.name]))};
+      const statusAge = status.updated == null ? Infinity : now() - status.updated;
+      const cards = wans.map(item => {
+        const card = document.createElement('div');
+        card.className = 'wan';
+        const value = statusAge > 120 ? 'Status is stale' : states[item.state] || item.state || states.UNKNOWN;
+        card.append(text('strong', label(item.name)), text('span', `${item.name} · ${value}`, 'meta muted'));
+        return card;
+      });
+      el('connections').replaceChildren(...(cards.length ? cards : [text('p', 'Waiting for WAN health data.', 'muted')]));
+      const eligible = inventory.devices.filter(item => item.reserved && !item.protected && item.mac && item.ip);
+      eligible.sort((left, right) => deviceName(left).localeCompare(deviceName(right)));
+      setOptions(device, 'Choose a reserved device', eligible.map(item => [item.mac, `${deviceName(item)} · ${item.ip}`]));
+      setOptions(wan, 'Choose a WAN', wans.map(item => [item.name, `${label(item.name)} · ${item.name}`]));
+      controlsReady = Boolean(inventory.control.enabled && inventory.ready && !inventory.inventory_stale && eligible.length && wans.length);
+      el('availability').textContent = controlsReady ? 'NetPulse returns the device to Auto after the hour. The Pi must be online to complete the return.' :
+        inventory.control.reason || (!inventory.control.enabled ? 'Router controls are unavailable.' :
+          !inventory.ready || inventory.inventory_stale ? 'Waiting for a fresh router device list.' :
+          !eligible.length ? 'Reserve a device in the full NetPulse dashboard first.' : 'Waiting for WAN information.');
+      renderRoutes(inventory);
+      el('last-check').textContent = statusAge > 120 ? 'Waiting for a fresh NetPulse status update.' : '';
+    } catch {
+      controlsReady = false;
+      el('availability').textContent = 'NetPulse status is unavailable. Controls will unlock after a successful refresh.';
+      el('last-check').textContent = 'Connection lost. Any displayed data is from the last successful refresh.';
+    } finally {
+      refreshPending = false;
+      updateControls();
+    }
+  }
+
+  function confirm(preview, item) {
+    el('confirm-device').textContent = `${deviceName(item)} · ${preview.ip}`;
+    el('confirm-current').textContent = label(preview.current);
+    el('confirm-wan').textContent = label(preview.route);
+    el('confirm-effect').textContent = preview.effect;
+    dialog.returnValue = '';
+    dialog.showModal();
+    return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'apply'), {once:true}));
+  }
+
+  el('mode').addEventListener('change', updateControls);
+  el('mode').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!controlsReady || actionPending) return;
+    const item = snapshot.devices.find(candidate => candidate.mac === device.value);
+    const route = wan.value;
+    if (!item || !['WAN1','WAN2'].includes(route)) return;
+    actionPending = true;
+    updateControls();
+    let applying = false;
+    try {
+      showFeedback('Checking the current router preference…');
+      const {data:preview} = await api('/api/devices/route/preview', {mac:item.mac, route, expiry_seconds:3600});
+      showFeedback('');
+      if (!await confirm(preview, item)) return;
+      applying = true;
+      showFeedback('Applying and verifying the router preference…');
+      const {data:result} = await api('/api/devices/route/apply', {token:preview.token});
+      showFeedback(`${deviceName(item)} now prefers ${label(result.route)}. Return to Auto is due ${date(result.route_expires_at)}.`);
+    } catch (error) {
+      showFeedback(`${error.message}${applying ? ' Check the active timer before retrying.' : ''}`, true);
+    } finally {
+      actionPending = false;
+      await refresh();
+      updateControls();
+      if (!el('review').disabled) el('review').focus();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  setInterval(() => { if (!document.hidden) refresh(); }, 12000);
+  setInterval(() => { if (!document.hidden) updateTimers(); }, 1000);
+  refresh();
+</script>
+</body>
+</html>

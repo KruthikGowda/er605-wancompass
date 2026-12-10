@@ -4,6 +4,7 @@ import tempfile
 import time
 import unittest
 import json
+import urllib.request
 from unittest import mock
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ from netpulse.router.er605 import ER605Client
 from netpulse.router.watch import RouterWatch
 from netpulse.storage import sqlite
 from netpulse.storage.sqlite import Storage
+from netpulse.web.app import StatusBoard, start
 from tests.fake_er605 import FakeER605, load_fixture
 
 
@@ -59,6 +61,37 @@ class GroupRouteOverHTTPS(unittest.TestCase):
                                      kill_switch=str(Path(self.tmp.name) / "controls.disabled"))
         self.control.is_local_device = lambda _mac: False
         self.group = sqlite.save_device_group(self.db, "Work", list(MACS), int(now))
+
+    def test_homepi_one_hour_preference_and_verified_auto_return(self):
+        board = StatusBoard()
+        board.set_extra("router_control", self.control)
+        server = start("127.0.0.1", 0, board, self.db)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+
+        def post(path, body):
+            request = urllib.request.Request(base + path, json.dumps(body).encode(),
+                                             {"Content-Type": "application/json", "Origin": base})
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return json.load(response)
+
+        with urllib.request.urlopen(base + "/home", timeout=5) as response:
+            self.assertIn(b"HomePi", response.read())
+        preview = post("/api/devices/route/preview", {"mac": MACS[0], "route": "WAN2", "expiry_seconds": 3600})
+        self.assertEqual(preview["current"], "AUTO")
+        self.assertEqual(self.fake.fixture["policy_route/policy_route"], [])
+        result = post("/api/devices/route/apply", {"token": preview["token"]})
+        saved = sqlite.device_routes(self.db)[MACS[0]]
+        self.assertEqual(result["route"], "WAN2")
+        self.assertEqual(saved["expires_at"] - saved["updated_at"], 3600)
+        self.assertEqual(self.control.expire_due_routes(now=saved["expires_at"] - 1), 0)
+        self.assertEqual(self.control.expire_due_routes(now=saved["expires_at"] + 1,
+                                                       monotonic_now=time.monotonic() + 3601), 1)
+        self.assertEqual(self.fake.fixture["policy_route/policy_route"][0]["state"], "off")
+        with urllib.request.urlopen(base + "/api/devices", timeout=5) as response:
+            event = json.load(response)["route_history"][0]
+        self.assertEqual((event["actor"], event["new_route"], event["result"]), ("system expiry", "AUTO", "applied"))
 
     def _expand_to_eight_members(self):
         members = list(MACS) + [f"AA-BB-CC-DD-EE-{i:02X}" for i in range(3, 9)]
