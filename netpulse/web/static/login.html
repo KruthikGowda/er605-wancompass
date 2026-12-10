@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f4ee">
+  <title>Sign in · HomePi</title>
+  <style>
+    :root { color-scheme:light; background:#f5f4ee; color:#192820; font:1rem/1.55 'Segoe UI',sans-serif; }
+    * { box-sizing:border-box; }
+    main { max-width:460px; margin:clamp(24px,12vh,120px) auto; padding:0 16px; }
+    section { background:#fffef9; border:1px solid #cbd2c6; border-top:4px solid #204e3c; border-radius:18px; padding:clamp(20px,6vw,34px); }
+    h1 { margin:0; font:500 clamp(2.8rem,10vw,4.25rem)/1 Georgia,serif; letter-spacing:-.065em; }
+    p { margin:10px 0 0; color:#526359; }
+    form { display:grid; gap:14px; margin-top:20px; }
+    label { display:grid; gap:4px; font-weight:650; }
+    input,button { width:100%; min-height:46px; border:1px solid #b5c1b4; border-radius:8px; padding:9px 12px; background:#fffef9; color:inherit; font:inherit; }
+    button { background:#204e3c; border-color:#204e3c; color:white; font-weight:650; cursor:pointer; }
+    :focus-visible { outline:3px solid #9d541d; outline-offset:3px; }
+    .error { color:#982e32; }
+    .error:empty { display:none; }
+  </style>
+</head>
+<body>
+<main>
+  <section aria-labelledby="title">
+    <h1 id="title">HomePi</h1>
+    <p>Sign in with your NetPulse dashboard account.</p>
+    <p class="error" role="alert">{{error}}</p>
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{destination}}">
+      <label for="username">Username<input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="128" required></label>
+      <label for="password">Password<input id="password" name="password" type="password" autocomplete="current-password" maxlength="512" required></label>
+      <button type="submit">Sign in</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

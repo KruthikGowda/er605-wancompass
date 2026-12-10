@@ -299,6 +299,8 @@
     </div>
     <h1 class="verdict" id="verdict">Starting up</h1>
     <a href="/home">HomePi quick controls</a>
+    <button type="button" id="dashboard-sign-out">Sign out</button>
+    <span id="sign-out-status" role="status"></span>
     <p class="because" id="because">Checking both connections…</p>
     <div class="traces" id="traces"></div>
     <div id="muted"></div>
@@ -533,7 +535,22 @@ function speedWord(w) {
   return w.rtt_ms < 30 ? "Fast" : w.rtt_ms < 80 ? "Good" : w.rtt_ms < 150 ? "Slow" : "Very slow";
 }
 
-async function getJSON(url) { const r = await fetch(url, {cache: "no-store"}); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function getJSON(url) {
+  const r = await fetch(url, {cache: "no-store", headers:{"X-NetPulse-Session":"1"}});
+  if (r.status === 401) location.replace("/login?next=%2F");
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+$("dashboard-sign-out").addEventListener("click", async () => {
+  try {
+    const response = await fetch("/logout", {method:"POST", headers:{"X-NetPulse-Session":"1"}});
+    if (!response.ok) throw new Error();
+    location.replace("/login?next=%2F");
+  } catch {
+    $("sign-out-status").textContent = "Sign-out failed. Try again.";
+  }
+});
 
 let deviceData = null;
 let pauseData = {state:{enabled:false,reason:"Awaiting Internet pause validation"},records:[]};

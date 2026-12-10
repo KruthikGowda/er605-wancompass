@@ -891,7 +891,7 @@ class DashboardAuthentication(unittest.TestCase):
         if credential is not None:
             raw = f"{credential[0]}:{credential[1]}".encode()
             headers["Authorization"] = "Basic " + base64.b64encode(raw).decode()
-        encoded = json.dumps(body) if body is not None else None
+        encoded = body if isinstance(body, str) else json.dumps(body) if body is not None else None
         c.request(method, path, body=encoded, headers=headers)
         r = c.getresponse()
         result = r.status, dict(r.getheaders()), r.read()
@@ -919,6 +919,73 @@ class DashboardAuthentication(unittest.TestCase):
         self.assertEqual(headers["Content-Security-Policy"], "frame-ancestors 'none'")
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+
+    def test_browser_login_origin_controls_and_logout(self):
+        origin = f"http://127.0.0.1:{self.server.server_port}"
+        navigation = {"Accept": "text/html", "Sec-Fetch-Site": "none"}
+        form = {"Content-Type": "application/x-www-form-urlencoded", "Origin": origin}
+        valid = "username=netpulse&password=local-test-password&next=%2F%2Fattacker.example"
+        status, headers, _ = self.request("/home", extra_headers=navigation)
+        self.assertEqual((status, headers["Location"]), (303, "/login?next=%2Fhome"))
+        self.assertNotIn("WWW-Authenticate", headers)
+        status, _, page = self.request("/login?next=%2Fhome")
+        self.assertEqual(status, 200)
+        self.assertIn(b'autocomplete="current-password"', page)
+        self.assertEqual(self.request("/login", method="POST", body=valid,
+                                      extra_headers={**form, "Origin": "https://attacker.example"})[0], 403)
+        status, headers, _ = self.request("/login", method="POST",
+                                          body=valid.replace("local-test-password", "wrong"), extra_headers=form)
+        self.assertEqual(status, 401)
+        self.assertNotIn("WWW-Authenticate", headers)
+        status, headers, _ = self.request("/login", method="POST", body=valid, extra_headers=form)
+        self.assertEqual((status, headers["Location"]), (303, "/home"))
+        raw_cookie = headers["Set-Cookie"]
+        self.assertIn("HttpOnly", raw_cookie)
+        self.assertIn("SameSite=Strict", raw_cookie)
+        self.assertIn("Path=/", raw_cookie)
+        self.assertNotIn("Domain=", raw_cookie)
+        self.assertNotIn("Secure", raw_cookie)
+        cookie = {"Cookie": raw_cookie.split(";", 1)[0], "X-NetPulse-Session": "1"}
+        self.assertEqual(self.request("/home", extra_headers=cookie)[0], 200)
+        self.assertEqual(self.request("/api/status", extra_headers=cookie)[0], 200)
+        status, _, _ = self.request("/api/devices/label", method="POST", body={}, extra_headers=cookie)
+        self.assertEqual(status, 403)
+        self.assertEqual(self.request("/logout", method="POST", extra_headers=cookie)[0], 403)
+        status, headers, _ = self.request("/logout", method="POST", extra_headers={**cookie, "Origin": origin})
+        self.assertEqual(status, 204)
+        self.assertIn("Max-Age=0", headers["Set-Cookie"])
+        status, headers, _ = self.request("/api/status", ("netpulse", "local-test-password"), extra_headers=cookie)
+        self.assertEqual(status, 401, "stale browser sessions cannot fall back to cached Basic auth")
+        self.assertNotIn("WWW-Authenticate", headers)
+
+    def test_https_proxy_session_cookie_is_secure(self):
+        origin = f"https://127.0.0.1:{self.server.server_port}"
+        headers = {"Content-Type": "application/x-www-form-urlencoded", "Origin": origin,
+                   "X-Forwarded-Proto": "https"}
+        status, response, _ = self.request("/login", method="POST",
+            body="username=netpulse&password=local-test-password", extra_headers=headers)
+        self.assertEqual(status, 303)
+        self.assertTrue(response["Set-Cookie"].startswith("__Host-netpulse-session="))
+        self.assertIn("; Secure", response["Set-Cookie"])
+
+    def test_session_expiry_ignores_polling_and_has_absolute_deadline(self):
+        from unittest.mock import patch
+
+        with patch("netpulse.web.session.time") as clock:
+            clock.monotonic.return_value = 0
+            sessions = web.BrowserSessions()
+            idle = sessions.create()
+            active = sessions.create()
+            clock.monotonic.return_value = 1799
+            self.assertTrue(sessions.valid(idle))
+            self.assertTrue(sessions.valid(active, touch=True))
+            clock.monotonic.return_value = 1800
+            self.assertFalse(sessions.valid(idle))
+            for timestamp in range(1801, sessions.max_seconds, 1799):
+                clock.monotonic.return_value = timestamp
+                self.assertTrue(sessions.valid(active, touch=True))
+            clock.monotonic.return_value = sessions.max_seconds
+            self.assertFalse(sessions.valid(active, touch=True))
 
     def test_repeated_bad_passwords_are_throttled_per_client(self):
         for _ in range(8):

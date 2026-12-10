@@ -91,6 +91,12 @@ sudo env NETPULSE_CONFIG_SOURCE="$PWD/config.toml" bash scripts/install.sh
 
 The installer runs tests, installs the `netpulse` service, and uses this config only if `/etc/netpulse/config.toml` does not already exist. It preserves an existing installed config on upgrades. The first install creates a dashboard password and prints it once.
 
+On a phone or computer, open `/home` on the dashboard address and sign in using the existing NetPulse username and password. The browser session expires after 30 minutes without a page visit or action, after 12 hours at most, or when the service restarts. Background dashboard refreshes do not extend it. Use **Sign out** on shared devices. Existing non-browser `/api/` integrations can continue using HTTP Basic authentication.
+
+The dashboard is intended for a trusted LAN. Plain HTTP does not encrypt credentials or sessions. For HTTPS with a reverse proxy on the Pi, keep the backend on loopback, preserve the original `Host`, and have the proxy set `X-Forwarded-Proto: https`. The dashboard then issues a Secure, host-only session cookie. Do not forward the dashboard port directly to the internet.
+
+In HomePi, search by label, hostname, IP, MAC or group. Favorites are saved in the current browser. Open a device to review a one-hour WAN preference or return it to Auto immediately. Route controls still require a valid reservation and available router controls. Use **Recent changes** to check a verified automatic return.
+
 The service starts at boot. Open `http://<host-or-address>:8080/` from a trusted LAN and sign in as `netpulse` with the password printed by setup. The dashboard uses plain HTTP. Do not port-forward it or expose it to untrusted networks.
 
 Before restarting an existing service, the installer checks whether timed WAN preferences are due or near expiry. It may ask for confirmation because restart can return routes to Auto. Review the prompt and any active device changes before answering.
