@@ -204,9 +204,9 @@ class ActionControl:
                 if reservation_needed:
                     candidate = {**pause_snap, "reservations": list(pause_snap["reservations"] or []) +
                                  [{"mac": mac, "ip": ip, "enable": "on"}]}
-                    self._check_pause_objects_candidate(mac, ip, candidate, management_ip)
                 else:
-                    self.pause._candidate(mac, pause_snap, management_ip)
+                    candidate = pause_snap
+                self._check_pause_objects_candidate(mac, ip, candidate, management_ip)
                 current = "active"
             elif action in ACTION_ROUTES:
                 self._check_management_target(mac, ip, management_ip)

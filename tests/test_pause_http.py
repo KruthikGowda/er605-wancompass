@@ -27,6 +27,10 @@ class FakePauseControl:
     def records(self):
         return list(self._records)
 
+    def history(self):
+        return [{"ts": 1234, "actor": "expiry", "action": "resume", "mac": "AA-BB-CC-DD-EE-01",
+                 "result": "applied", "detail": "Private router diagnostic"}]
+
     def preview(self, mac, **kwargs):
         self.calls.append(("preview", mac, kwargs))
         return {"token": "t-preview", "action": kwargs["action"], "mac": mac}
@@ -87,6 +91,8 @@ class PauseHttp(unittest.TestCase):
         self.assertTrue(data["state"]["enabled"])
         self.assertEqual(data["records"][0]["label"], "Living room")
         self.assertNotIn("rule", data["records"][0], "raw ACL implementation fields stay private")
+        self.assertEqual(data["history"], [{"ts": 1234, "automatic": True, "action": "resume",
+                                           "mac": "AA-BB-CC-DD-EE-01", "result": "applied"}])
 
     def test_disabled_status_uses_plain_language_and_hides_router_details(self):
         self.control.configured = False

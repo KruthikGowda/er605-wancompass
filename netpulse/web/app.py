@@ -377,8 +377,12 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
                     safe_records = [{key: record.get(key) for key in
                                      ("mac", "ip", "label", "group_id", "status", "expires_at")}
                                     for record in records if isinstance(record, dict)]
+                    history = control.history() if control else []
                     self._json({"state": public_state,
-                        "records": safe_records})
+                        "records": safe_records,
+                        "history": [{key: row.get(key) for key in ("ts", "mac", "action", "result")}
+                                    | {"automatic": row.get("actor") == "expiry"}
+                                    for row in history if isinstance(row, dict)]})
                 elif url.path == "/api/system":
                     health = board.get_extra("system_health")
                     if isinstance(health, dict):

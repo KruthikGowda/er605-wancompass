@@ -164,8 +164,8 @@ class FakeER605:
             return 200, {"id": 1, "error_code": "-1000"}, None
         method = data.get("method")
         if method in {"add", "set", "delete"}:
-            # Model only the two firmware-verified write shapes used by NetPulse.
-            # This is an isolated in-memory fixture; no live router is involved.
+            # Model the expected protocol shapes, including staged ACL append.
+            # This isolated fixture is not evidence of live packet enforcement.
             rows = self.fixture[key]
             params = data.get("params", {})
             mutation_key = (key, method)
@@ -180,8 +180,9 @@ class FakeER605:
                 return 200, {"id": 1, "error_code": "-1000"}, None
             if method == "add":
                 new = params.get("new")
+                add_key = "add" if key == "access_ctl/acl_inner" else f"key-{index}"
                 if (index != len(rows) or params.get("old") != "add"
-                        or params.get("key") != f"key-{index}" or not isinstance(new, dict)):
+                        or params.get("key") != add_key or not isinstance(new, dict)):
                     return 200, {"id": 1, "error_code": "-1000"}, None
                 added = dict(new)
                 if key == "dhcps/reservation":

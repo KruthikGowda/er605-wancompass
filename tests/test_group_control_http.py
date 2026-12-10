@@ -4,13 +4,16 @@ import tempfile
 import time
 import unittest
 import json
+import urllib.error
 import urllib.request
 from unittest import mock
 from pathlib import Path
 from types import SimpleNamespace
 
+from netpulse.router.actions import ActionControl
 from netpulse.router.control import ControlError, RouterControl
 from netpulse.router.er605 import ER605Client
+from netpulse.router.pause import PauseControl
 from netpulse.router.watch import RouterWatch
 from netpulse.storage import sqlite
 from netpulse.storage.sqlite import Storage
@@ -92,6 +95,53 @@ class GroupRouteOverHTTPS(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/devices", timeout=5) as response:
             event = json.load(response)["route_history"][0]
         self.assertEqual((event["actor"], event["new_route"], event["result"]), ("system expiry", "AUTO", "applied"))
+
+    def test_homepi_group_block_then_manual_and_timed_unblock(self):
+        self.fake.fixture["access_ctl/acl_inner"] = []
+        pause = PauseControl(self.control, self.db, enabled=True)
+        board = StatusBoard()
+        board.set_extra("router_control", self.control)
+        board.set_extra("pause_control", pause)
+        board.set_extra("action_control", ActionControl(self.control, pause))
+        server = start("127.0.0.1", 0, board, self.db)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_port}"
+
+        def request(path, body=None):
+            req = urllib.request.Request(base + path, json.dumps(body).encode() if body is not None else None,
+                                         {"Content-Type": "application/json", "Origin": base})
+            try:
+                with urllib.request.urlopen(req, timeout=6) as response:
+                    return json.load(response)
+            except urllib.error.HTTPError as error:
+                self.fail(f"{path} returned HTTP {error.code}: {error.read().decode()}")
+
+        preview = request("/api/actions/preview", {"group_id": self.group["id"], "action": "pause",
+                                                  "duration_seconds": 900})
+        self.assertEqual({row["mac"] for row in preview["members"]}, set(MACS))
+        self.assertEqual(self.fake.fixture["ipgroup/ipgroup_reservation"], [])
+        self.assertEqual(self.fake.fixture["access_ctl/acl_inner"], [])
+        result = request("/api/actions/apply", {"token": preview["token"], "confirmed": True})
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(len(self.fake.fixture["access_ctl/acl_inner"]), 2)
+        current = request("/api/devices/paused")
+        self.assertEqual({entry["status"] for entry in current["records"]}, {"paused"})
+        self.assertEqual(len(current["history"]), 2)
+
+        # An owner can clear the first saved rule even after new blocks are disabled.
+        pause.enabled = False
+        resume = request("/api/devices/pause/preview", {"mac": MACS[0], "action": "resume", "duration_seconds": 0})
+        request("/api/devices/pause/apply", {"token": resume["token"], "confirmed": True})
+        remaining = pause.records()[0]
+        self.assertEqual(remaining["mac"], MACS[1])
+        pause._boot_id = None  # Force the supported restart path, using the persisted wall-clock deadline.
+        self.assertEqual(pause.expire_due(now=remaining["expires_at"] + 1), 1)
+        final = request("/api/devices/paused")
+        self.assertEqual(final["records"], [])
+        self.assertEqual(self.fake.fixture["access_ctl/acl_inner"], [])
+        self.assertEqual([(entry["action"], entry["automatic"]) for entry in final["history"][:2]],
+                         [("resume", True), ("resume", False)])
 
     def _expand_to_eight_members(self):
         members = list(MACS) + [f"AA-BB-CC-DD-EE-{i:02X}" for i in range(3, 9)]
