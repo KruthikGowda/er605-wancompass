@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance · WANCompass</title>
+<style>
+:root{color-scheme:light;--ink:#132f2e;--sub:#506460;--line:#d7e0d9;--panel:#fffefa;--paper:#f1f4ee;--sea:#067765;--rust:#aa441f;--sky:#546cc5;--mist:#e0efe8;--peach:#f8e7dc}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.48 "Segoe UI Variable Text","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:auto;padding:0 clamp(16px,4vw,48px) 48px}
+header,.row,nav,.actions,.legend{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px}
+header,.row{justify-content:space-between}header{min-height:72px;border-bottom:1px solid var(--line);margin-bottom:26px}
+.brand{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:650;letter-spacing:-.55px}
+.brand svg{width:29px;height:29px}
+a,button,select{color:inherit;font:inherit;font-weight:600}
+a{color:var(--sea);text-underline-offset:4px}nav a{font-size:14px;text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,h3,p{margin:0}h1{font:500 clamp(37px,5.1vw,66px)/1.06 Georgia,serif;letter-spacing:-.055em;margin:7px 0 12px}
+h2{font-size:20px;letter-spacing:-.6px;font-weight:620}
+.mute,small{color:var(--sub);font-size:13px}.kicker{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.55px;color:var(--sub)}
+.hero{align-items:flex-end;margin-bottom:23px}.hero .mute{font-size:14px;max-width:670px}
+button,select,.action{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:10px 14px;cursor:pointer;font-size:14px;min-height:43px}
+button{background:var(--ink);color:var(--panel);border-color:transparent}
+button:disabled{background:var(--line);color:var(--sub);cursor:default}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+article,.panel{border:1px solid var(--line);background:var(--panel);border-radius:19px;min-width:0;padding:clamp(16px,2vw,26px)}
+.pill{font-weight:650;font-size:12px;color:var(--sea);background:var(--mist);padding:5px 10px;border-radius:30px}
+.bad{color:var(--rust);background:var(--peach)}.unknown{color:var(--sub);background:var(--paper)}
+.issue{color:var(--rust);margin:9px 0 0}.reason{margin:8px 0 19px;min-height:1.5em;color:var(--sub)}
+.speeds{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:9px}
+.speeds strong{display:block;font-weight:500;letter-spacing:-1.7px;font-size:clamp(28px,3.4vw,44px);line-height:1.12}
+.speeds b{color:var(--sea)}.speeds div+div b{color:var(--sky)}
+.tick{display:flex;gap:16px;align-items:center;font-size:12px;color:var(--sub)}
+.track{background:var(--paper);height:5px;border-radius:3px;flex:1}.fill{background:var(--sea);height:100%;border-radius:3px}
+.chart{position:relative;margin:16px 0 8px;height:145px}.chart svg{width:100%;height:100%;overflow:visible}
+.chart text{font:11px "Segoe UI",sans-serif;fill:var(--sub)}
+.chart .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);font-size:13px;text-align:center}
+.legend{font-size:12px;color:var(--sub);gap:12px}.key:before{content:"";display:inline-block;background:var(--swatch);width:12px;height:3px;vertical-align:middle;margin-right:5px}
+.stats{border-top:1px solid var(--line);margin-top:15px;padding-top:13px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.stats strong{display:block;font-weight:600;font-size:18px}
+.panel{margin-top:18px}.tools{margin-top:18px;display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:18px}
+.tools p{margin:6px 0 12px;font-size:14px;color:var(--sub)}
+.tools h2{font-size:18px}.tools article:first-child{background:var(--ink);color:var(--paper)}.tools article:first-child p,.tools article:first-child .kicker{color:var(--line)}
+#budget{font-size:14px;font-weight:600}#notice{font-size:14px;margin:12px 0}
+table{border-collapse:collapse;width:100%;margin-top:15px}td,th{text-align:right;padding:12px 8px;font-size:14px;border-top:1px solid var(--line)}th{color:var(--sub);font-weight:500;font-size:12px}
+td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left;padding-left:0}td:first-child{font-weight:600}
+[hidden]{display:none!important}footer{margin-top:20px;color:var(--sub);font-size:13px}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#eef4ea;--sub:#afc2be;--line:#354844;--panel:#152522;--paper:#0c1917;--sea:#65d5b3;--sky:#9bafff;--mist:#1c4036;--rust:#ffb08d;--peach:#492f24}.tools article:first-child .kicker,.tools article:first-child p{color:#314f47}}
+@media(max-width:850px){.grid,.tools{grid-template-columns:1fr}.hero{display:block}.actions{margin-top:16px}.reason{min-height:0}.tools{gap:12px}header{padding:12px 0}td,th{padding:9px 5px}}
+@media(max-width:640px){thead{display:none}tbody,tr{display:block}tr{padding:12px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+td,td:first-child,td:nth-child(2){border:0;padding:0;text-align:left}td:before{content:attr(data-name);color:var(--sub);font-weight:400;font-size:12px;display:block}h1{font-size:39px}.speeds{gap:19px}.stats strong{font-size:16px}.actions{gap:8px}nav{gap:12px}.stats small{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M24 7 18.5 18.5 8 25 13.5 13.5Z" fill="var(--sea)"/><circle cx="16" cy="16" r="2" fill="var(--panel)"/></svg>WANCompass</div>
+<nav><a id="home" href="/">Network overview</a><a id="historyLink" href="#history">Wired history</a><span class="mute" id="updated">Connecting…</span></nav></header>
+<section class="row hero"><div><div class="kicker" id="scope">Internet performance</div><h1 id="headline">Checking both paths</h1><p class="mute" id="summary">Waiting for fresh measurements.</p></div>
+<div class="actions"><select id="hours" aria-label="Graph range"><option value="1">Last hour</option><option value="6">6 hours</option><option value="24">24 hours</option></select>
+<button id="run" disabled>Test wired speed ↗</button></div></section>
+<p role="status" id="notice"></p>
+<section id="paths" class="grid" aria-label="WAN measurements"></section>
+<div class="tools">
+<article><div class="kicker">Wired PC · Cloudflare</div><h2 id="agent">Checking agent</h2><p id="schedule">One daily test per eligible path after 04:00. Busy links wait.</p><div id="budget"></div></article>
+<article><h2>Local Wi-Fi</h2><p>Check the path from this device to the wired PC. Both devices must be on your LAN.</p><a id="wifi" hidden target="_blank" rel="noopener noreferrer">Launch LibreSpeed ↗</a><small id="noWifi">Waiting for the PC</small></article>
+<article><h2>Grafana</h2><p>Explore traffic, packet loss and latency over time. History is collected while the PC is on.</p><a id="charts" hidden href="http://127.0.0.1:3270/d/home-wan" target="_blank" rel="noopener noreferrer">Explore charts ↗</a><small id="noCharts">Available on the wired PC</small></article>
+</div>
+<section id="history" class="panel"><div class="row"><div><h2>Wired test history</h2><p class="mute">Historical results • Download and upload in Mbps • Latency in ms</p></div>
+<select id="filter" aria-label="Filter by connection"><option value="">Both WANs</option><option>WAN1</option><option>WAN2</option></select></div>
+<table><thead><tr><th>Connection</th><th>When</th><th>Provider</th><th>Download</th><th>Upload</th><th>Idle</th><th>Loaded</th><th>Added delay</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="mute" id="noTests" hidden>No matching wired results in this view.</p><button id="more" hidden>Show older tests</button></section>
+<footer>Wired tests measure a transfer to one provider. Traffic graphs show actual use. A gap means a sample was unavailable. Each capacity test reserves 640 MB per path.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),fmt=(n,s='')=>Number.isFinite(n)?n.toFixed(1)+s:'—';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const when=(t,d=false)=>new Date(t*1000).toLocaleString(undefined,{month:'short',day:'numeric',...d?{}:{hour:'2-digit',minute:'2-digit'}});
+const states={ready:'Ready',measuring:'Measuring…',busy:'Waiting for lighter use',no_route:'No matching wired route',budget:'Monthly budget reached',failed:'Test failed',done:'Test complete',offline:'Path unavailable',stale:'Waiting for fresh counters',unverified:'Route unconfirmed',partial:'One path measured',no_ethernet:'Check Ethernet'};
+let data=null,usage={},limit=8,busy=false,queued=0;
+function graph(el,name){
+ const span=Number($('hours').value)*3600,t=data.now,points=(usage.points||[]).filter(x=>x.wan===name&&x.ts>=t-span&&x.ts<=t);
+ const w=Math.max(190,el.clientWidth),left=36,top=14,end=w-3,bottom=121;
+ const keys=data.isolated?['loss_pct']:['down_mbps','up_mbps'];
+ const max=data.isolated?100:Math.max(1,Math.ceil(Math.max(0,...points.flatMap(x=>keys.map(k=>x[k]||0)))*1.12));
+ let svg='',samples=0;
+ for(const v of [0,.5,1]){
+   const y=bottom-(bottom-top)*v;
+   svg+='<path d="M'+left+' '+y+'H'+end+'" stroke="var(--line)" stroke-dasharray="4 4"/><text y="'+(y+4)+'" x="0">'+Math.round(max*v*10)/10+'</text>';
+ }
+ for(const [i,k] of keys.entries()){
+   let last=null;const color=i?'var(--sky)':'var(--sea)';
+   for(const p of points){
+     if(!Number.isFinite(p[k])){last=null;continue}
+     const x=left+(end-left)*(1-(t-p.ts)/span),y=bottom-(bottom-top)*p[k]/max;
+     if(last&&p.ts-last.t<=Math.max(80,usage.bucket*1.9))svg+='<path stroke="'+color+'" fill="none" stroke-width="2" d="M'+last.x+' '+last.y+'L'+x+' '+y+'"/>';
+     svg+='<circle cx="'+x+'" cy="'+y+'" r="2.3" fill="'+color+'"><title>'+esc(when(p.ts))+' · '+fmt(p[k],data.isolated?'%':' Mbps')+'</title></circle>';
+     last={x,y,t:p.ts};samples++;
+   }
+ }
+ svg+='<text x="'+left+'" y="141">'+esc(new Date((t-span)*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}))+'</text><text x="'+end+'" y="141" text-anchor="end">Now</text>';
+ el.innerHTML='<svg role="img" aria-label="'+esc(name)+' · '+(data.isolated?'Loss percentage':'Traffic in Mbps')+'">'+svg+'</svg>'+(!samples?'<div class="empty">No samples in this period</div>':'');
+}
+function renderHistory(){
+ const rows=(data.tests||[]).filter(r=>!$('filter').value||r.wan===$('filter').value).sort((a,b)=>b.ts-a.ts);
+ const labels=[...document.querySelectorAll('th')].map(e=>e.textContent);
+ $('rows').innerHTML=rows.slice(0,limit).map(r=>'<tr>'+[r.wan,when(r.ts,r.date_only),r.trigger==='wired_pc'?'Cloudflare':'Ookla',fmt(r.down_mbps),fmt(r.up_mbps),fmt(r.idle_ms),fmt(r.loaded_ms),Number.isFinite(r.idle_ms)&&Number.isFinite(r.loaded_ms)?fmt(r.loaded_ms-r.idle_ms):'—'].map((v,i)=>'<td data-name="'+labels[i]+'">'+esc(v)+'</td>').join('')+'</tr>').join('');
+ $('noTests').hidden=!!rows.length;$('more').hidden=rows.length<=limit;
+}
+function draw(){
+ if(!data)return;
+ const a=data.agent,paths=data.paths,good=paths.filter(p=>p.web_total&&p.web_passes===p.web_total).length,stale=Math.abs(Date.now()/1000-data.now)>100;
+ $('scope').textContent=data.isolated?'Direct Pi probes · Limited monitoring':'Internet performance';
+ $('headline').textContent=stale?'Monitoring is stale':paths.length!==2?'Waiting for both paths':good===2?'Both paths are online':good===1?'One path needs attention':'Check both connections';
+ $('summary').textContent=data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':'Current use comes from the router. The last wired measurement is shown separately, with its date.';
+ $('updated').textContent='Sampled '+when(data.now);
+ $('home').hidden=!!data.desktop;
+ $('run').disabled=stale||!a.connected||a.queued||a.state==='measuring'||Date.now()<queued;
+ $('run').textContent=a.queued||Date.now()<queued?'Test queued':a.state==='measuring'?'Measuring…':'Test wired speed ↗';
+ $('agent').textContent=!a.connected?'Waiting for Pi link':states[a.state]||'Ready';
+ $('budget').textContent=Number.isFinite(a.budget_mb)?(a.spent_mb/1000).toFixed(2)+' / '+a.budget_mb/1000+' GB reserved this month':'';
+ const wifi=!stale&&a.lan_ready&&(a.connected||data.isolated)&&/^\d{1,3}(\.\d{1,3}){3}$/.test(a.lan);
+ $('wifi').hidden=!wifi;$('noWifi').hidden=wifi;if(wifi)$('wifi').href='http://'+a.lan+':8780/';
+ $('charts').hidden=!(data.desktop&&a.grafana_ready);$('noCharts').hidden=!$('charts').hidden;
+ $('paths').innerHTML=paths.map(p=>{
+  const r=data.tests.filter(x=>x.wan===p.name).sort((a,b)=>b.ts-a.ts)[0];
+  const ok=!stale&&p.web_total&&p.web_passes===p.web_total;
+  const ratio=r&&p.plan>0?100*r.down_mbps/p.plan:null;
+  return '<article><div class="row"><h2>'+esc(p.label)+(p.name!==p.label?' · '+esc(p.name):'')+'</h2><span class="pill '+(ok?'':stale||!p.web_total?'unknown':'bad')+'">'+(stale?'Stale':p.web_total?p.web_passes+' / '+p.web_total+' web checks':'Awaiting data')+'</span></div>'+
+  '<p class="reason">'+esc(stale?'Last known data only':p.reason)+'</p><div class="kicker">Last wired test · Mbps</div><div class="speeds"><div><strong><b>↓</b> '+fmt(r?.down_mbps)+'</strong></div><div><strong><b>↑</b> '+fmt(r?.up_mbps)+'</strong></div></div>'+
+  '<div class="mute">'+(r?esc(when(r.ts,r.date_only))+' · '+(r.trigger==='wired_pc'?'Cloudflare':'Ookla')+(data.now-r.ts>86400?' · Historical':''):'No verified measurement')+'</div>'+
+  (ratio===null?'':'<div class="tick"><div class="track"><div class="fill" style="width:'+Math.min(ratio,100)+'%"></div></div>'+Math.round(ratio)+'% of '+Number(p.plan)+' Mbps plan</div>')+
+  '<div class="chart"></div><div class="legend">'+(data.isolated?'<span class="key" style="--swatch:var(--sea)">Ping loss · %</span>':'<span class="key" style="--swatch:var(--sea)">Down '+fmt(stale?null:p.down_mbps,' Mbps')+'</span><span class="key" style="--swatch:var(--sky)">Up '+fmt(stale?null:p.up_mbps,' Mbps')+'</span>')+'</div>'+
+  '<div class="stats">'+[['Latency',fmt(p.rtt_ms,' ms')],['Loss',fmt(p.loss_pct,'%')],['Jitter',fmt(p.jitter_ms,' ms')]].map(v=>'<div><small>'+v[0]+'</small><strong>'+v[1]+'</strong></div>').join('')+'</div>'+
+  (a.outcomes?.[p.name]?'<p class="mute">Latest attempt · '+esc(states[a.outcomes[p.name]])+'</p>':'')+'</article>';
+ }).join('');
+ document.querySelectorAll('.chart').forEach((el,i)=>graph(el,paths[i].name));
+ renderHistory();
+}
+async function refresh(){
+ if(busy)return;busy=true;
+ try{
+ const hours=$('hours').value, rs=await fetch('/api/wired',{cache:'no-store'});
+ if(rs.status===401){location.assign('/login?next=/performance');return}
+ if(!rs.ok)throw Error();
+ data=await rs.json();
+ usage=await fetch('/api/usage?hours='+hours,{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+ if($('notice').dataset.error){$('notice').textContent='';delete $('notice').dataset.error}
+ draw();
+ }catch{ $('notice').textContent='Feed unavailable. Retained values may be stale.';$('notice').dataset.error='1';$('run').disabled=true;$('headline').textContent='Waiting for the monitor'; }
+ finally{busy=false}
+}
+$('run').onclick=async()=>{
+ $('run').disabled=true;
+ try{
+ const r=await fetch('/api/wired',{method:'POST',headers:{'X-WANCompass':'wired'}});
+ const j=await r.json();$('notice').textContent=j.message||j.error;
+ if(r.ok)queued=Date.now()+35000;
+ }catch{$('notice').textContent='Request could not be confirmed. Check the last attempt before retrying.'}
+ await refresh();
+};
+$('filter').onchange=()=>{limit=8;if(data)renderHistory()};$('more').onclick=()=>{limit+=12;renderHistory()};
+$('hours').onchange=refresh;window.addEventListener('resize',draw);
+refresh();setInterval(()=>{if(!document.hidden)refresh()},15000);
+</script></body></html>

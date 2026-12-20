@@ -1,0 +1,56 @@
+"""Generate the private, read-only Grafana view from reviewed metrics."""
+import json
+from pathlib import Path
+
+SOURCE = {"type": "prometheus", "uid": "wancompass"}
+
+
+def dashboard():
+    panels = []
+    age = "(time() - wc_agent_seen_seconds < 100)"
+
+    def panel(title, unit, series, x, y, width=12, height=8, stat=False, decimals=1):
+        targets = []
+        for i, (query, label) in enumerate(series):
+            targets.append({"refId": chr(65 + i), "datasource": SOURCE,
+                            "expr": query + " and on() " + age, "legendFormat": label,
+                            "instant": stat, "range": not stat})
+        defaults = {"unit": unit, "decimals": decimals, "min": 0, "noValue": "No sample",
+                    "color": {"mode": "palette-classic"}}
+        if stat:
+            options = {"textMode": "auto", "graphMode": "none", "colorMode": "value",
+                       "reduceOptions": {"calcs": ["lastNotNull"], "values": False}}
+        else:
+            defaults["custom"] = {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 12,
+                                  "showPoints": "auto", "spanNulls": False}
+            options = {"tooltip": {"mode": "multi", "sort": "desc"},
+                       "legend": {"displayMode": "list", "placement": "bottom",
+                                  "showLegend": True, "calcs": ["lastNotNull", "max"]}}
+        panels.append({"id": len(panels)+1, "type": "stat" if stat else "timeseries",
+                       "title": title, "datasource": SOURCE, "targets": targets,
+                       "gridPos": {"x": x, "y": y, "w": width, "h": height},
+                       "fieldConfig": {"defaults": defaults, "overrides": []}, "options": options})
+
+    panel("Web checks passed", "short", [('wc_web_passes', "{{wan}} / 2")], 0, 0, 8, 4, True, 0)
+    panel("Downloaded today", "decbytes", [('wc_today_down_bytes', "{{wan}}")], 8, 0, 8, 4, True)
+    panel("Uploaded today", "decbytes", [('wc_today_up_bytes', "{{wan}}")], 16, 0, 8, 4, True)
+    for i, name in enumerate(("WAN1", "WAN2")):
+        panel(name + "  /  Internet traffic", "Mbps",
+              [('wc_rate_'+key+'_mbps{wan="'+name+'"}', label)
+               for key, label in (("down", "Download"), ("up", "Upload"))], i*12, 4)
+    panel("Round-trip latency", "ms", [("wc_rtt_ms", "{{wan}}")], 0, 12)
+    panel("Packet loss", "percent", [("wc_loss_pct", "{{wan}}")], 12, 12)
+    panel("Wired PC  /  Last verified transfer", "Mbps",
+          [("wc_wired_down_mbps", "{{wan}} down"), ("wc_wired_up_mbps", "{{wan}} up")], 0, 20, 16, 5, True)
+    panel("Age of wired result", "s", [("time() - wc_wired_timestamp_seconds", "{{wan}}")], 16, 20, 8, 5, True)
+    panel("Jitter", "ms", [("wc_jitter_ms", "{{wan}}")], 0, 25)
+    panel("Router utilisation", "percent", [("wc_cpu_pct","CPU"), ("wc_mem_pct","Memory")], 12, 25)
+    return {"uid":"home-wan", "title":"WANCompass / Internet performance", "editable":False,
+            "schemaVersion":39, "version":1, "refresh":"30s", "time":{"from":"now-6h","to":"now"},
+            "timezone":"browser", "panels":panels}
+
+
+if __name__ == "__main__":
+    dest = Path(__file__).with_name("dashboards") / "home.json"
+    dest.parent.mkdir(exist_ok=True)
+    dest.write_text(json.dumps(dashboard(), indent=2), encoding="utf-8")

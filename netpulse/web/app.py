@@ -164,6 +164,14 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
             try:
                 if url.path in ("/", "/index.html"):
                     self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+                elif url.path == "/performance":
+                    self._send(200, (INDEX.parent / "performance.html").read_bytes(), "text/html; charset=utf-8")
+                elif url.path == "/api/wired":
+                    bridge = board.get_extra("wired")
+                    if bridge is None:
+                        self._json({"error": "Wired monitoring is not configured"}, 503)
+                    else:
+                        self._json(bridge.data())
                 elif url.path == "/api/status":
                     self._json(board.get())
                 elif url.path == "/api/live":
@@ -522,6 +530,20 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
             if not self._authorized():
                 return
             url = urlparse(self.path)
+            if url.path == "/api/wired":
+                origin = self.headers.get("Origin")
+                if (not origin or urlparse(origin).netloc != self.headers.get("Host")
+                        or urlparse(origin).scheme not in ("http", "https")
+                        or self.headers.get("X-WANCompass") != "wired"
+                        or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length", "0") != "0"):
+                    self._json({"error": "Use the speed button on the dashboard"}, 403)
+                    return
+                bridge = board.get_extra("wired")
+                if bridge is None:
+                    self._json({"error": "Wired monitoring is not configured"}, 503)
+                else:
+                    self._json(*bridge.request())
+                return
             # Only accept actions from the dashboard itself, not from other websites (CSRF).
             origin = self.headers.get("Origin")
             if origin and urlparse(origin).netloc != self.headers.get("Host"):
@@ -917,6 +939,8 @@ def start(host: str, port: int, board: StatusBoard, db_path: str,
     auth = _read_auth_file(auth_file)
     if host not in ("127.0.0.1", "::1", "localhost") and auth is None:
         raise RuntimeError("dashboard auth is required when listening beyond loopback; run tools/web_setup.py")
+    from netpulse.web import wired
+    wired.attach(board, db_path)
     server = ThreadingHTTPServer((host, port), make_handler(board, db_path, auth_file))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="web", daemon=True).start()
