@@ -56,6 +56,12 @@ def dashboard(datasource="wancompass", cloud=False):
     for i,(key,title,unit) in enumerate((("available_mib","Available memory","MiB"),
                                         ("free_gib","Disk free","GiB"),("temp_c","Temperature","celsius"))):
         panel("Pi  /  "+title,unit,[("wc_pi_"+key+lan,title)],i*8,46,8,6)
+    panel("PC speed agent", "short", [("wc_wired_pc_connected","Agent")],0,52,12,4,True,0)
+    panels[-1]["fieldConfig"]["defaults"].update(
+        mappings=[{"type":"value","options":{"0":{"text":"Offline","color":"orange"},
+                                           "1":{"text":"Connected","color":"green"}}}])
+    panel("PC last connected", "s", [("time() - wc_wired_pc_seen_seconds","Last heartbeat")],
+          12,52,12,4,True,0)
     return {"uid":"wancompass-pi" if cloud else "home-wan",
             "title":"WANCompass / Home network" if cloud else "WANCompass / Internet performance",
             "editable":cloud,

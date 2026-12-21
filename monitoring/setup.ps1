@@ -14,3 +14,4 @@ Invoke-MonitorDocker cp prometheus.yml wancompass-history-1:/etc/prometheus/prom
 Invoke-MonitorDocker cp provisioning/. wancompass-charts-1:/etc/grafana/provisioning/
 Invoke-MonitorDocker cp dashboards/home.json wancompass-charts-1:/dashboards/home.json
 Invoke-MonitorDocker compose start
+& (Join-Path $PSScriptRoot 'startup.ps1')

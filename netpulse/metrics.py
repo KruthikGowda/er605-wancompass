@@ -40,6 +40,12 @@ def metrics(data):
             tag = '{wan="'+name+'"}' if name in NAMES else ''
             lines.append(f"wc_{key}{tag} {value}")
     add("agent_seen_seconds", data["now"])
+    pc = data.get("agent",{})
+    add("wired_pc_connected",int(pc.get("connected") is True))
+    if pc.get("seen"):
+        add("wired_pc_seen_seconds",pc["seen"])
+    if pc.get("connected") and type(pc.get("ethernet_ok")) is bool:
+        add("wired_pc_ethernet_ready",int(pc["ethernet_ok"]))
     for key in ("cpu_pct", "mem_pct"):
         add(key, data.get("router", {}).get(key))
     for path in data["paths"]:

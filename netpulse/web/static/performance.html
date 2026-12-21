@@ -92,7 +92,7 @@ td,td:first-child,td:nth-child(2){border:0;padding:0;text-align:left}td:before{c
 <section id="paths" class="grid" aria-label="WAN measurements"></section>
 <section id="ethernet" class="panel" aria-label="Ethernet connections" hidden></section>
 <div class="tools">
-<article><div class="kicker">Wired PC · Cloudflare</div><h2 id="agent">Checking agent</h2><p id="schedule">One daily test per eligible path after 04:00. Busy links wait.</p><div id="budget"></div></article>
+<article><div class="kicker">Wired PC · Cloudflare</div><h2 id="agent">Checking agent</h2><p id="pcSeen"></p><p id="schedule">Starts automatically after Windows sign-in. One daily test per eligible path after 04:00. Busy links wait.</p><div id="budget"></div></article>
 <article><h2>Local Wi-Fi</h2><p>Check the path from this device to the wired PC. Both devices must be on your LAN.</p><a id="wifi" hidden target="_blank" rel="noopener noreferrer">Launch LibreSpeed ↗</a><small id="noWifi">Waiting for the PC</small></article>
 <article><h2>Grafana</h2><p id="chartScope">Explore traffic, packet loss and latency over time. Local Grafana records while the PC is on.</p><a id="cloudCharts" hidden target="_blank" rel="noopener noreferrer">Open cloud dashboard ↗</a><a id="charts" hidden href="http://127.0.0.1:3270/d/home-wan" target="_blank" rel="noopener noreferrer">Local PC charts ↗</a><small id="noCharts">Available on the wired PC</small></article>
 </div>
@@ -214,9 +214,10 @@ function draw(){
  $('home').hidden=!!data.desktop;
  showLinks(data.ethernet,stale);
  if(location.hash==='#ethernet'&&!window.landed&&data.ethernet){window.landed=true;$('ethernet').scrollIntoView()}
- $('run').disabled=stale||!a.connected||a.queued||a.state==='measuring'||Date.now()<queued;
+ $('run').disabled=stale||!a.connected||a.ethernet_ok===false||a.queued||a.state==='measuring'||Date.now()<queued;
  $('run').textContent=a.queued||Date.now()<queued?'Test queued':a.state==='measuring'?'Measuring…':'Test wired speed ↗';
- $('agent').textContent=!a.connected?'Waiting for Pi link':states[a.state]||'Ready';
+ $('agent').textContent=stale?'PC status unknown':!a.connected?'PC agent offline':a.ethernet_ok===false?'PC connected · Ethernet unavailable':states[a.state]||'Ready';
+ $('pcSeen').textContent=!a.connected?(a.seen?'Last connected '+when(a.seen)+'. Pi monitoring and cloud graphs continue.':'Waiting for Windows sign-in. Pi monitoring and cloud graphs continue.'):'PC agent connected'+(a.ethernet_ok===true?' · Gigabit Ethernet ready':'')+'.';
  $('budget').textContent=Number.isFinite(a.budget_mb)?(a.spent_mb/1000).toFixed(2)+' / '+a.budget_mb/1000+' GB reserved this month':'';
  const wifi=!stale&&a.lan_ready&&(a.connected||data.isolated)&&/^\d{1,3}(\.\d{1,3}){3}$/.test(a.lan);
  $('wifi').hidden=!wifi;$('noWifi').hidden=wifi;if(wifi)$('wifi').href='http://'+a.lan+':8780/';

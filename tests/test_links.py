@@ -93,6 +93,7 @@ class Links(unittest.TestCase):
         a.state={"month":str(datetime.date.today())[:7],"spent":0}
         a.stack_check=a.next_attempt=float("inf")
         a.last="ready"
+        a.ethernet_ok=True
         a.save=Mock()
         now=time.time()
         a.poll=Mock(return_value={"now":now,"agent":{"queued":False},

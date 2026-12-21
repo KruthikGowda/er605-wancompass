@@ -13,6 +13,7 @@
 
 - [Ethernet monitoring](ETHERNET.md) covers link speeds, equipment checks, the Pi timeline and desktop Grafana.
 - [Cloud monitoring](CLOUD_MONITORING.md) covers direct Pi metrics, Grafana Cloud and independent local monitoring.
+- [PC speed agent](PC_SPEED_AGENT.md) covers automatic startup, connection recovery and offline status.
 
 - [Everyday controls](CONTROLS.md): device/group lists, numbered replies, one review, and automatic reservation preparation.
 - [Optional administration access](ADMIN_ACCESS.md): password-free status/readiness/restart with a restricted helper.

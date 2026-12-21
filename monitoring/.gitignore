@@ -8,3 +8,5 @@ heartbeat.json
 worker.pid
 agent.lock
 metric_format.py
+supervisor.json
+supervisor.lock

@@ -170,6 +170,7 @@ class Bridge:
         with self.lock:
             self.seen = time.time()
             self.info = {"state": msg["state"], "lan": str(addr), "spent_mb": int(msg["spent_mb"]),
+                         "ethernet_ok": msg.get("ethernet_ok") if type(msg.get("ethernet_ok")) is bool else None,
                          "budget_mb": int(msg["budget_mb"]), "lan_ready": msg.get("lan_ready") is True,
                          "grafana_ready": msg.get("grafana_ready") is True,
                          "outcomes": {k:v for k,v in msg.get("outcomes", {}).items() if k in NAMES and v in STATES}}

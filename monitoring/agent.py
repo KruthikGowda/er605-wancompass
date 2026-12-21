@@ -104,6 +104,7 @@ class Agent:
         self.next_attempt = 0
         self.stack_check = 0
         self.lan = self.grafana = False
+        self.ethernet_ok = False
 
     def save(self):
         self.state.update(last=self.last, outcomes=self.outcomes)
@@ -119,7 +120,7 @@ class Agent:
     def poll(self, state):
         data = self.exchange(op="poll", state=state, lan=self.source, spent_mb=self.state["spent"],
                              budget_mb=LIMIT_MB, lan_ready=self.lan, grafana_ready=self.grafana,
-                             outcomes=self.outcomes)
+                             outcomes=self.outcomes, ethernet_ok=self.ethernet_ok)
         if getattr(self, "local", None):
             self.local.update(data)
         return data
@@ -159,6 +160,31 @@ class Agent:
             del self.state["pending"]
             self.save()
 
+    def refresh_ethernet(self):
+        self.ethernet_ok = False
+        try:
+            current = str(ipaddress.IPv4Address(ethernet()))
+            address = ipaddress.IPv4Address(current)
+            if not address.is_private or address.is_loopback or address.is_link_local:
+                return
+        except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired):
+            return
+        changed = self.source != current
+        configured = (ROOT/".env").read_text().strip().split("=")[1]
+        if current != configured:
+            (ROOT/".env").write_text("WIRED_IPV4="+current+"\n",encoding="utf-8")
+        self.source = current
+        self.ethernet_ok = True
+        if changed or self.last == "no_ethernet":
+            self.next_attempt = 0
+            self.last = "ready"
+            self.outcomes = {k:v for k,v in self.outcomes.items() if v!="no_ethernet"}
+        if changed or current != configured:
+            try:
+                run(["docker.exe","compose","up","-d","--no-deps","--pull","never","lan"],timeout=25)
+            except (OSError,RuntimeError,subprocess.TimeoutExpired):
+                pass
+
     def tick(self, manual=False):
         today = str(datetime.date.today())
         if self.state.get("month","") < today[:7]:
@@ -166,11 +192,7 @@ class Agent:
             self.save()
         if time.monotonic() >= self.stack_check:
             self.stack_check = time.monotonic()+120
-            # Re-read the published address after DHCP changes and a LAN container refresh.
-            configured = str(ipaddress.IPv4Address((ROOT/".env").read_text().strip().split("=")[1]))
-            if configured != self.source and ethernet() == configured:
-                self.source = configured
-                self.next_attempt = 0
+            self.refresh_ethernet()
             self.lan = ready(f"http://{self.source}:8780/")
             self.grafana = ready("http://127.0.0.1:3270/api/dashboards/uid/home-wan")
         self.publish()
@@ -183,6 +205,10 @@ class Agent:
         if self.state["spent"] < minimum:
             self.state["spent"] = minimum
             self.save()
+        if not self.ethernet_ok:
+            self.last = "no_ethernet"
+            self.save()
+            return self.poll(self.last)
         manual = manual or data["agent"]["queued"]
         if manual:
             if time.time()-self.state.get("manual_at", 0) < 300:
