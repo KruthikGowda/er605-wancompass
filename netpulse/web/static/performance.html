@@ -209,7 +209,7 @@ function draw(){
  const a=data.agent,paths=data.paths,good=paths.filter(p=>p.web_total&&p.web_passes===p.web_total).length,stale=Math.abs(Date.now()/1000-data.now)>100;
  $('scope').textContent=data.isolated?'Direct Pi probes · Limited monitoring':'Internet performance';
  $('headline').textContent=stale?'Monitoring is stale':paths.length!==2?'Waiting for both paths':good===2?'Both paths are online':good===1?'One path needs attention':'Check both connections';
- $('summary').textContent=data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':'The Pi tracks Internet health and traffic around the clock. Grafana history and wired PC tests require the desktop monitor to be running.';
+ $('summary').textContent=data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':data.cloud?.active?'The Pi tracks Internet health and traffic and sends measurements to Grafana Cloud around the clock. Wired PC tests run when the desktop is available.':'The Pi tracks Internet health and traffic around the clock. Grafana history and wired PC tests require the desktop monitor to be running.';
  $('updated').textContent='Sampled '+when(data.now);
  $('home').hidden=!!data.desktop;
  showLinks(data.ethernet,stale);
