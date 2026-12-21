@@ -74,6 +74,7 @@ function start(configPath) {
   !equal(config.readToken,config.speedToken)&&!equal(config.writeToken,config.speedToken)?
   require('./wifi').runner(config.stateDir):null;
  const file=path.join(config.stateDir,'latest.json');
+ let lastLocal=0;
  let state={}, automation={online:false,checkedAt:null}, phoneSpeed=null;
  try{state=JSON.parse(fs.readFileSync(file));}catch{}
  function automationCheck() {
@@ -93,8 +94,22 @@ function start(configPath) {
   const body=Buffer.from(JSON.stringify(data));res.writeHead(code,{'Content-Type':'application/json',
    'Content-Length':body.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(body);
  }
+ const recovery=config.recoveryToken?.length>=48 &&
+  ![config.speedToken,config.writeToken,config.readToken].some(x=>equal(x,config.recoveryToken))?
+  require('./recovery').receiver(config,equal,json):null;
  const server=https.createServer({cert:fs.readFileSync(config.cert),key:fs.readFileSync(config.key),minVersion:'TLSv1.2'},(req,res)=>{
   const url=req.url;
+  if(recovery&&url==='/v1/recovery')return recovery(req,res);
+  if(wifi&&url==='/v1/local'){
+   if(req.method!=='GET')return json(res,405,{error:'GET required'});
+   if(!equal(req.headers.authorization,'Bearer '+config.speedToken))return json(res,401,{error:'Unauthorized'});
+   const now=Date.now();
+   if(now-lastLocal<60000)return json(res,429,{error:'Check again in a minute'});
+   lastLocal=now;
+   const bytes=2*1024*1024;
+   res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':bytes,'Cache-Control':'no-store'});
+   res.end(Buffer.alloc(bytes));return;
+  }
   if(wifi&&url==='/v1/wifi'){
    if(req.method!=='POST'||req.headers['content-length']!=='0')return json(res,400,{error:'Empty POST required'});
    if(!equal(req.headers.authorization,'Bearer '+config.speedToken))return json(res,401,{error:'Unauthorized'});
@@ -112,6 +127,7 @@ function start(configPath) {
      Number.isFinite(d.down)&&d.down>=0&&d.down<=10000&&Number.isFinite(d.up)&&d.up>=0&&d.up<=10000?
      {source:d.source,at:d.at,down:d.down,up:d.up,wan:'unverified'}:null;}catch{phoneSpeed=null;}
    const now=Date.now()/1000,result=compose(state,now,automation,phoneSpeed);
+   result.vivo={uptime:Math.floor(process.uptime()),rss:Math.round(process.memoryUsage().rss/1048576)};
    result.renewals=renewalInfo(config.plans,now);
    if(weather)result.weather=weather.snapshot();
    return json(res,200,result);

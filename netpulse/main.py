@@ -1007,6 +1007,8 @@ class Monitor:
         if self.storage.get_value("speedtest_last_slot") == slot:
             return
         self.storage.set_value("speedtest_last_slot", slot)
+        if float(self.storage.get_value("home_call_until") or 0) > now:
+            return
         why = self.start_speedtest("scheduled", on_done=self._scheduled_done, now=now)
         if why:
             log.info("scheduled speed test skipped: %s", why)

@@ -329,6 +329,51 @@ public final class Controls extends Activity {
         return android.text.TextUtils.join(" · ",list);
     }
 
+    private void saveReports(){
+        if(!role.equals("owner")||closed)return;
+        try{
+            JSONObject home=new JSONObject(getSharedPreferences("panel",MODE_PRIVATE).getString("homeReport","{}"));
+            JSONObject report=home.getJSONObject("report"),lines=report.getJSONObject("lines");
+            SimpleDateFormat date=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US);
+            date.setTimeZone(TimeZone.getTimeZone("Asia/Kolkata"));
+            long at=report.getLong("at")*1000L;
+            File dir=getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
+            if(dir==null)throw new IOException();
+            for(int i=0;i<2;i++){
+                String key="WAN"+(i+1),label=i==0?"Primary":"Secondary";
+                JSONObject w=lines.getJSONObject(key);
+                int n=w.getInt("observed"),offline=w.getInt("offline");
+                StringBuilder out=new StringBuilder(label+" Internet observations\n");
+                out.append("30 days ending ").append(date.format(new Date(at))).append(" IST\n");
+                out.append("Monitored minutes, excluding missing data    ").append(n).append("\n");
+                out.append("Minutes marked offline    ").append(offline).append("\n");
+                out.append("Offline periods    ").append(w.getInt("outages")).append("\n");
+                out.append("Longest observed offline period in minutes    ").append(w.getInt("longest")).append("\n");
+                out.append("\nRecent periods marked offline (IST)\n");
+                JSONArray outages=w.getJSONArray("incidents");
+                for(int z=0;z<outages.length();z++){
+                    JSONObject incident=outages.getJSONObject(z);
+                    out.append(date.format(new Date(incident.getLong("at")*1000L))).append("    ")
+                       .append(incident.getInt("minutes")).append(" minutes observed\n");
+                }
+                out.append("\nRecent web check observations (IST)\n");
+                JSONArray events=home.getJSONArray("events");
+                for(int z=0;z<events.length();z++){
+                    JSONObject item=events.getJSONObject(z);
+                    if(!key.equals(item.optString("wan")))continue;
+                    out.append(date.format(new Date(item.getLong("at")*1000L))).append("    ")
+                       .append(item.getInt("passes")).append("/").append(item.getInt("total")).append(" web checks succeeded");
+                    if(!item.isNull("loss"))out.append("    Missed replies ").append(item.optDouble("loss")).append("%");
+                    if(!item.isNull("rtt"))out.append("    Response ").append(item.optDouble("rtt")).append(" ms");
+                    out.append("\n");
+                }
+                out.append("\nThese are local observations. Equipment or power failures can also cause these readings.\n");
+                File dest=new File(dir,label+"-"+at+".txt");
+                try(FileOutputStream stream=new FileOutputStream(dest)){stream.write(out.toString().getBytes("UTF-8"));}
+            }
+            info("Reports saved","Primary and Secondary through "+date.format(new Date(at))+" IST\n\n"+dir.getAbsolutePath());
+        }catch(Exception e){info("Reports unavailable","Refresh Home and check tablet storage before trying again.");}
+    }
     private void render(){
         tabs();
         if(page==4){
@@ -357,6 +402,9 @@ public final class Controls extends Activity {
             LinearLayout tools=add(home,row(),-1,-2,0);
             button(tools,"Review devices",false,()->navigate(3));
             button(tools,"Display settings",false,this::settings);
+            button(tools,"Save ISP reports",false,()->confirm("Save two local reports?",
+                "Creates one file per line from the last dashboard update. Includes dated checks and recent offline periods. No accounts, addresses or device names. Nothing is sent.",
+                "Save files",this::saveReports));
             return;
         }
         if(page==1){groups();return;}
@@ -652,6 +700,12 @@ public final class Controls extends Activity {
             ()->api("speedtest",json(),r->{refresh();info("Pi check",r.optBoolean("started")?"Started. Results refresh here.":r.optString("reason"));})));
         if(occupied)label(top,running?"Vivo test in progress":"Testing…",16,GOLD,0);
         LinearLayout content=list();
+        if(!role.equals("guest")&&phone!=null){
+            boolean quiet=phone.optLong("quietUntil")>System.currentTimeMillis()/1000;
+            LinearLayout calls=line(content);
+            label(calls,quiet?"Call mode   ·   Scheduled Pi and Vivo tests paused":"Call mode skips scheduled Pi and Vivo tests. Monitoring continues.",15,quiet?GOLD:MUTE,1);
+            button(calls,quiet?"End call mode":"Start 45 min",false,()->api(quiet?"resume":"call",json(),r->refresh()));
+        }
         compare(content,d,"Connection","Internet checks from the Pi","health");
         compare(content,d,"Vivo Wi-Fi","Direct from the phone","phone");
         compare(content,d,"Wired PC",online?"Gigabit Ethernet runner":"Showing saved results","pc");

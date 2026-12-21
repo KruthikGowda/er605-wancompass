@@ -63,6 +63,19 @@ test('Vivo binds Wi-Fi, reserves budget and preserves the last good sample',asyn
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'phone-speed.json'))).at,last);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('recovery receiver rejects the wrong role, unsafe sizes and corrupt uploads',async()=>{
+ const {receiver}=require('./recovery');
+ const receive=receiver({stateDir:os.tmpdir(),recoveryToken:'r'.repeat(48)},(x,y)=>x===y,(_res,status)=>status);
+ const request=(auth,size)=>({method:'POST',headers:{authorization:'Bearer '+auth,'content-length':size},
+  async *[Symbol.asyncIterator](){yield Buffer.alloc(size);}});
+ assert.equal(await receive(request('wrong',520),{}),403);
+ assert.equal(await receive(request('r'.repeat(48),128),{}),400);
+ assert.equal(await receive(request('r'.repeat(48),70*1024*1024),{}),400);
+ const errors=[];
+ const handler=receiver({stateDir:os.tmpdir(),recoveryToken:'r'.repeat(48)},(x,y)=>x===y,(_res,status)=>errors.push(status));
+ await handler(request('r'.repeat(48),520),{headersSent:false});
+ assert.deepEqual(errors,[500]);
+});
 test('HTTPS validates certificates and isolates read/write credentials',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'homepanel-test-'));
  const openssl=process.env.OPENSSL_BIN||'openssl';
@@ -87,6 +100,16 @@ test('HTTPS validates certificates and isolates read/write credentials',async()=
   assert.equal((await request('POST','/v1/wifi',config.readToken)).code,401);
   assert.equal((await request('POST','/v1/wifi',config.writeToken)).code,401);
   assert.equal((await request('GET','/v1/status',config.speedToken)).code,401);
+  assert.equal((await request('GET','/v1/local',config.readToken)).code,401);
+  assert.equal((await request('POST','/v1/recovery',config.speedToken)).code,404);
+  const count=await new Promise((resolve,reject)=>{
+   https.get({host:'127.0.0.1',port,path:'/v1/local',ca:fs.readFileSync(cert),
+     headers:{Authorization:'Bearer '+config.speedToken}},res=>{
+    let n=0;res.on('data',b=>n+=b.length);res.on('end',()=>resolve(n));
+   }).on('error',reject);
+  });
+  assert.equal(count,2097152);
+  assert.equal((await request('GET','/v1/local',config.speedToken)).code,429);
   const now=Date.now()/1000;
   assert.equal((await request('POST','/v1/metrics',config.writeToken,{metrics:[
    sample('wc_monitor_export_ok',1),sample('wc_agent_seen_seconds',now),sample('wc_rate_down_mbps',77,'WAN1')]})).code,200);

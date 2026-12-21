@@ -123,13 +123,20 @@ def handler(board, path, auth_file, allowed, roles=None):
             runner = board.get_extra("wired")
             if not runner:
                 return self._json({"error":"Measurements are unavailable."}, 503)
+            if command in ("call", "resume") and role == "family":
+                return self.call_mode(command)
             if command == "read":
                 data = runner.data()
+                from netpulse.web.home import quality
+                observer = board.get_extra("home_observer")
+                home = observer.snapshot(data["now"]) if observer else {}
+                for row in data["paths"]:
+                    row["quality"] = quality(row)
                 fields = ("connected","queued","state","outcomes","ethernet_ok")
                 self.path = "/api/wired"
                 return self._json(dict(agent={k:data["agent"].get(k) for k in fields},
-                    phone=data.get("phone"),
-                    paths=[{k:p.get(k) for k in ("name","reason","web_passes","web_total","pi_test","pi_history","pi_failed_at")} for p in data["paths"]],
+                    phone=data.get("phone"), home=home,
+                    paths=[{k:p.get(k) for k in ("name","reason","quality","web_passes","web_total","pi_test","pi_history","pi_failed_at","rtt_ms","jitter_ms","loss_pct","down_mbps","up_mbps","down_bytes","up_bytes")} for p in data["paths"]],
                     tests=data["tests"], now=data["now"], pi_running=data["pi_running"]))
             if command == "wifi":
                 return self.wifi_test(runner)
@@ -150,6 +157,14 @@ def handler(board, path, auth_file, allowed, roles=None):
                     return self._json({"error":why}, 429)
                 store.set("shared_pi_checks", json.dumps(recent + [time.time()]))
                 return self._json({"started":True}, 202)
+
+        def call_mode(self, command):
+            from netpulse.web.home import QUIET
+            if self.headers["Content-Length"] != "2" or self.rfile.read(2) != b"{}":
+                return self.send_error(400)
+            until = int(time.time()) + 2700 if command == "call" else 0
+            sqlite.KeyValueFile(path).set(QUIET, str(until))
+            return self._json({"until": until})
 
         def wifi_test(self, runner):
             phone = board.get_extra("phone_wifi")
@@ -193,9 +208,13 @@ def handler(board, path, auth_file, allowed, roles=None):
                 return self.send_error(403)
             if self.path.startswith(("/api/guest/", "/api/family/")):
                 parts = self.path.split("/")
-                if len(parts) != 4 or parts[3] not in ("wired","pi","wifi"):
+                if len(parts) != 4 or parts[3] not in ("wired","pi","wifi","call","resume"):
                     return self.send_error(404)
                 return self.speed_access(parts[2], parts[3])
+            if self.path in ("/api/call", "/api/resume"):
+                if self._authorized():
+                    return self.call_mode(self.path.split("/")[-1])
+                return
             if self.path == "/api/wifi":
                 if self._authorized():
                     return self.wifi_test(board.get_extra("wired"))
@@ -302,5 +321,10 @@ def attach(board, path):
                 phone.pair = Pair(phone, board.get_extra("action_control"), settings["phone"]["paired_mac"])
             board.set_extra("phone_wifi", phone)
             phone.start()
+            if settings.get("home_observer") is True:
+                from netpulse.web.home import Home
+                observer = Home(path, phone)
+                board.set_extra("home_observer", observer)
+                observer.start()
     except Exception:
         logging.getLogger(__name__).exception("Tablet controller unavailable")

@@ -13,6 +13,8 @@ be selected as the normal Home app, with a boot receiver for recovery. Android
 settings and the Home-app chooser remain available through owner Display settings. The display
 stays awake while charging, sleeps normally on battery and dims from 23:00–07:00.
 
+See [Household monitoring and recovery](../../docs/HOME_RESILIENCE.md) for the dual-source display, local Wi-Fi sampling, reports, call mode and encrypted backup setup.
+
 ## What the numbers mean
 
 - **Primary / Secondary** are display names for the existing WAN1/WAN2 IDs.

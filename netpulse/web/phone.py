@@ -48,6 +48,7 @@ class Phone:
         recent = [r for r in history if -5 <= time.time()-r["at"] < 90*86400]
         paths = {wan: [r for r in recent if r["wan"] == wan][-30:] for wan in ("WAN1","WAN2")}
         return {"running": self.lock.locked(), "sample": last, "paths": paths, "times": self.schedule,
+                "quietUntil": float(self.store.get("home_call_until") or 0),
                 "pair": self.pair.state() if self.pair else None}
 
     def references(self):
@@ -92,6 +93,8 @@ class Phone:
         if slot[-5:] not in self.schedule or self.store.get("phone_wifi_slot") == slot:
             return
         self.store.set("phone_wifi_slot", slot)
+        if float(self.store.get("home_call_until") or 0) > now:
+            return
         data = self.bridge.data()
         if any(max(p.get("down_mbps") or 0, p.get("up_mbps") or 0)>10 for p in data["paths"]):
             return
