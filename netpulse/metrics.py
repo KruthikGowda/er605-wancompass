@@ -58,5 +58,3 @@ def metrics(data):
                 add("wired_"+key, row.get(key), name)
             add("wired_timestamp_seconds", row["ts"], name)
     return "\n".join(lines)+"\n"+link_metrics(data)
-
-
