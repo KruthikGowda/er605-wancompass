@@ -10,7 +10,7 @@ Installing the panel does not modify router rules.
 The native app requires Android 7.1/API 25, uses no WebView or third-party Android
 runtime, and requests only Internet, network-state and boot permissions. It can
 be selected as the normal Home app, with a boot receiver for recovery. Android
-settings and the Home-app chooser remain available through the menu. The display
+settings and the Home-app chooser remain available through owner Display settings. The display
 stays awake while charging, sleeps normally on battery and dims from 23:00–07:00.
 
 ## What the numbers mean
@@ -27,7 +27,7 @@ stays awake while charging, sleeps normally on battery and dims from 23:00–07:
 - Expired Pi observations become unknown. Saved tablet observations are marked
   when the API cannot be reached; they do not establish current health.
 - Renewal dates are owner-entered reminders, not billing/quota detection. Set
-  or clear them under **menu → Set renewal dates**. Tablet-local reminders are
+  or clear them under **Owner Home → Display settings → Set renewal dates**. Tablet-local reminders are
   retained across app updates and are not yet sent through Telegram.
 
 ## Setup
@@ -115,7 +115,10 @@ Set `bind`, `port`, `cert`, `key`, an explicit `clients` list of allowed LAN
 addresses, and `auth` pointing to a separate dashboard-format password hash
 file for username `owner`. The optional `roles` object maps `guest` and
 `family` to independent hash files using those usernames. Use a long random
-guest secret. Keep the family and owner codes off the tablet.
+guest secret. The shared keypad uses eight digits for the family username and
+ten for the owner username. Generate independent random numeric codes of those
+lengths. The Pi validates the complete credential before showing private views.
+Keep the family and owner codes off the tablet.
 
 Provision app-private `controller.url` (HTTPS origin without a trailing slash),
 `controller.crt` (the corresponding public certificate) and `guest.key` under
@@ -150,7 +153,8 @@ python -m tools.demo
 The demo is a long-running simulated service: smoke-test its page, then stop that
 specific demo process. It does not replace the real monitor.
 
-On the selected device, verify navigation, menu access, date-picker cancel/clear,
+On the selected device, verify guest cards, keypad correction, both roles,
+owner-only Inspector and display settings, logout, date-picker cancel/clear,
 charging behavior, normal Home launch and reboot. Briefly stop only the new API
 with an independently armed restart; confirm the display marks data old/unknown
 and recovers automatically, while Node-RED uptime continues. Verify fresh Pi

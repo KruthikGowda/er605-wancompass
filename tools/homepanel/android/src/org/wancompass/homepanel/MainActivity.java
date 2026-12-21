@@ -2,8 +2,6 @@ package org.wancompass.homepanel;
 
 import android.app.Activity;
 import android.app.ActivityManager;
-import android.app.AlertDialog;
-import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -17,7 +15,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -66,7 +63,7 @@ public final class MainActivity extends Activity {
     private static final String NETWORK_KEY="Green = working   ·   Amber = needs attention   ·   Using now is traffic, not your connection's maximum speed";
     private final ArrayList<WanBlock> wanBlocks=new ArrayList<WanBlock>();
     private final ArrayList<View> pageViews=new ArrayList<View>();
-    private final ArrayList<TextView> tabs=new ArrayList<TextView>();
+    private TextView back, hint;
     private int activePage=0;
 
     @Override public void onCreate(Bundle state) {
@@ -117,19 +114,17 @@ public final class MainActivity extends Activity {
         header.addView(outlook,lp(456,58));addGap(header,22);
         LinearLayout time=column();time.setGravity(Gravity.RIGHT);clock=text("",30,INK,true);date=text("",12,MUTED,false);
         time.addView(clock);time.addView(date);header.addView(time,lp(116,60));
-        TextView menu=text("\u22ee",30,MUTED,false);menu.setGravity(Gravity.CENTER);menu.setContentDescription("Dashboard settings");
-        menu.setOnClickListener(v->menu());header.addView(menu,lp(50,56));root.addView(header,lp(-1,72));
-        nav=row();String[] names={"Home","Internet","Services","Weather","Devices","Groups","Speed tests","Review"};
-        for(int i=0;i<names.length;i++){
-            final int page=i;TextView tab=text(names[i],15,MUTED,false);tab.setGravity(Gravity.CENTER);
-            tab.setPadding(dp(6),0,dp(6),0);tab.setOnClickListener(v->{
-                if(page<4)selectPage(page);
-                else startActivity(new Intent(this,Controls.class).putExtra("page",page-4));
-            });tab.setFocusable(true);tabs.add(tab);
-            nav.addView(tab,lp(108,45));
-        }
+        root.addView(header,lp(-1,72));
+        nav=row();nav.setGravity(Gravity.CENTER_VERTICAL);
+        back=action("‹   Home",false,()->selectPage(0));nav.addView(back,lp(94,42));
+        hint=text("",14,MUTED,false);hint.setGravity(Gravity.CENTER_VERTICAL);
+        nav.addView(hint,new LinearLayout.LayoutParams(0,dp(44),1));
         source=text("Connecting",12,MUTED,false);source.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        nav.addView(source,new LinearLayout.LayoutParams(0,dp(45),1));root.addView(nav,lp(-1,50));
+        source.setOnClickListener(v->fetch());
+        nav.addView(source,lp(171,44));addGap(nav,16);
+        nav.addView(action("Speed tests",false,()->openControls(2)),lp(125,42));addGap(nav,10);
+        nav.addView(action("Sign in",true,()->openControls(4)),lp(105,42));
+        root.addView(nav,lp(-1,55));
         banner=text("",13,AMBER,false);banner.setPadding(dp(10),dp(6),dp(10),dp(6));banner.setBackground(box(Color.rgb(46,39,29),0));
         root.addView(banner,lp(-1,34));addGap(root,10);
         pages=column();root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
@@ -138,11 +133,21 @@ public final class MainActivity extends Activity {
         foot=text(NETWORK_KEY,11,MUTED,false);selectPage(0);
         foot.setGravity(Gravity.CENTER_VERTICAL);root.addView(foot,lp(-1,26));immersive();
     }
+    private TextView action(String name,boolean primary,Runnable run){
+        TextView t=text(name,15,primary?BG:INK,false);t.setGravity(Gravity.CENTER);
+        t.setBackground(box(primary?GREEN:PANEL,primary?0:LINE));t.setFocusable(true);
+        t.setOnClickListener(v->run.run());return t;
+    }
+    private void openControls(int page){
+        selectPage(0);
+        startActivity(new Intent(this,Controls.class).putExtra("page",page));
+    }
     private void overview(){
         LinearLayout page=row(),left=column(),right=column();
         page.addView(left,new LinearLayout.LayoutParams(0,-1,2.2f));addGap(page,12);page.addView(right,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout wans=row();for(int i=0;i<2;i++){
             if(i==1)addGap(wans,12);WanBlock block=new WanBlock(i,false);wanBlocks.add(block);
+            block.view.setOnClickListener(v->selectPage(1));
             wans.addView(block.view,new LinearLayout.LayoutParams(0,-1,1));
         }
         left.addView(wans,new LinearLayout.LayoutParams(-1,0,1.55f));addGap(left,12);
@@ -153,6 +158,7 @@ public final class MainActivity extends Activity {
         LinearLayout p=card("HOME MONITOR  /  PI");piHealth=text("Connecting",18,INK,true);p.addView(piHealth,new LinearLayout.LayoutParams(-1,0,1));
         right.addView(p,new LinearLayout.LayoutParams(-1,0,1));addGap(right,12);
         LinearLayout t=card("THIS DISPLAY");tablet=text("",14,INK,false);t.addView(tablet,new LinearLayout.LayoutParams(-1,0,1));
+        for(LinearLayout group:new LinearLayout[]{a,p,t})group.setOnClickListener(v->selectPage(2));
         right.addView(t,new LinearLayout.LayoutParams(-1,0,.85f));pages.addView(page,new LinearLayout.LayoutParams(-1,-1));pageViews.add(page);
     }
     private void network(){
@@ -168,13 +174,14 @@ public final class MainActivity extends Activity {
     private void servicePage(){
         LinearLayout page=column();LinearLayout c=card("HOME SERVICES");services=text("",18,INK,false);c.addView(services,new LinearLayout.LayoutParams(-1,0,1));
         pc=text("",16,MUTED,false);c.addView(pc,lp(-1,48));page.addView(c,new LinearLayout.LayoutParams(-1,0,1));
-        addGap(page,12);TextView note=text("This screen has read-only access. Network administration and automation editing stay on the servers.",15,MUTED,false);
+        addGap(page,12);TextView note=text("Home monitoring continues when the PC is off.",15,MUTED,false);
         page.addView(note,lp(-1,54));pages.addView(page,new LinearLayout.LayoutParams(-1,-1));pageViews.add(page);
     }
     private void selectPage(int page){
         foot.setText(page==3?"Weather by Open-Meteo   ·   Air quality by CAMS via Open-Meteo   ·   Regional model estimates   ·   Times in IST":NETWORK_KEY);
         activePage=page;for(int i=0;i<pageViews.size();i++)pageViews.get(i).setVisibility(i==page?View.VISIBLE:View.GONE);
-        for(int i=0;i<tabs.size();i++){tabs.get(i).setTextColor(i==page?INK:MUTED);tabs.get(i).setBackground(i==page?box(PANEL,LINE):null);}
+        back.setVisibility(page==0?View.GONE:View.VISIBLE);
+        hint.setText(new String[]{"Tap an Internet, weather or service card for details.","    Internet details","    Home services","    Local weather"}[page]);
     }
     private class WanBlock {
         final int index;final boolean detailed;final LinearLayout view;final TextView state,down,up,quality,daily,wired;final Graph graph;
@@ -255,7 +262,7 @@ public final class MainActivity extends Activity {
         JSONArray renewals=data.optJSONArray("renewals");for(int i=0;i<2;i++){
             JSONObject r=renewals==null?null:renewals.optJSONObject(i);links.append("\n").append(i==0?"Primary renewal: ":"Secondary renewal: ");
             String selected=prefs.getString("renewal"+i,r==null||r.isNull("date")?"":r.optString("date"));
-            if(selected.isEmpty())links.append("tap menu to set date");else{long days=daysUntil(selected);links.append(selected).append(days<0?" (date passed)":days==0?" (today)":" (in "+days+" days)");}
+            if(selected.isEmpty())links.append("not set");else{long days=daysUntil(selected);links.append(selected).append(days<0?" (date passed)":days==0?" (today)":" (in "+days+" days)");}
         }lan.setText(links.toString());
         StringBuilder ps=new StringBuilder("Router cable links: ");JSONObject router=data.optJSONObject("router");JSONArray portList=router==null?null:router.optJSONArray("ports");
         int gigabit=0,seenPorts=0,activePorts=0;
@@ -322,16 +329,6 @@ public final class MainActivity extends Activity {
             refreshSpeed();
         });
     }
-    private void menu(){new AlertDialog.Builder(this).setTitle("Display settings").setItems(new String[]{"Refresh now","Toggle dim display","Set renewal dates","Android settings","Home app settings"},(dialog,which)->{
-        if(which==0)fetch();else if(which==1){dimmed=!dimmed;tick();}else if(which==2)renewalMenu();else if(which==3)startActivity(new Intent(Settings.ACTION_SETTINGS));else startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
-    }).show();}
-    private void renewalMenu(){new AlertDialog.Builder(this).setTitle("Renewal reminder on this display").setItems(new String[]{"Primary Internet","Secondary Internet"},(d,index)->{
-        Calendar today=Calendar.getInstance();DatePickerDialog picker=new DatePickerDialog(this,(view,year,month,day)->{
-            prefs.edit().putString("renewal"+index,String.format(Locale.US,"%04d-%02d-%02d",year,month+1,day)).apply();render();
-        },today.get(Calendar.YEAR),today.get(Calendar.MONTH),today.get(Calendar.DAY_OF_MONTH));
-        picker.setTitle(index==0?"Primary renewal date":"Secondary renewal date");
-        picker.setButton(android.content.DialogInterface.BUTTON_NEUTRAL,"Clear date",(dialog,which)->{prefs.edit().remove("renewal"+index).apply();render();});picker.show();
-    }).show();}
     private static long daysUntil(String iso){
         try{SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd",Locale.US);format.setLenient(false);
             Calendar c=Calendar.getInstance();c.set(Calendar.HOUR_OF_DAY,0);c.set(Calendar.MINUTE,0);c.set(Calendar.SECOND,0);c.set(Calendar.MILLISECOND,0);
@@ -340,13 +337,13 @@ public final class MainActivity extends Activity {
     }
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);}
     @Override protected void onResume(){
-        super.onResume();foreground=true;speedPoll=0;
+        super.onResume();foreground=true;speedPoll=0;dimmed=prefs.getBoolean("dimmed",false);
         for(int i=0;i<2;i++)if(latest[i]==null)try{latest[i]=new JSONObject(prefs.getString("lastCheck"+i,"{}"));}catch(Exception ignored){}
         handler.removeCallbacks(loop);handler.post(loop);immersive();
     }
     @Override protected void onPause(){super.onPause();foreground=false;handler.removeCallbacks(loop);}
     @Override protected void onDestroy(){foreground=false;handler.removeCallbacksAndMessages(null);executor.shutdownNow();super.onDestroy();}
-    @Override public void onBackPressed(){menu();}
+    @Override public void onBackPressed(){selectPage(0);}
     private static String read(InputStream input,int maximum)throws Exception{
         try{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;
             while((n=input.read(b))!=-1){if(out.size()+n>maximum)throw new Exception("Response too large");out.write(b,0,n);}return out.toString("UTF-8");}

@@ -4,7 +4,9 @@ import android.app.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
-import android.text.InputType;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -25,9 +27,11 @@ public final class Controls extends Activity {
     private final Handler handler=new Handler();
     private final Runnable lock=()->finish();
     private final Runnable poll=()->refresh();
-    private final String[] names={"Devices","Groups","Speed tests","Review","Home"};
-    private String role="owner";
-    private TextView brand;
+    private String role="";
+    private TextView brand,exitButton,refreshButton,passDots,signInButton,passMessage;
+    private final StringBuilder digits=new StringBuilder();
+    private boolean entering;
+    private LinearLayout header;
     private final String[] periods={"day","month","year"};
     private int page,period,offset;
     private boolean busy,closed,all;
@@ -56,10 +60,10 @@ public final class Controls extends Activity {
         v.setTypeface(size>=22?display:bodyFont);v.setGravity(Gravity.CENTER_VERTICAL);
         return add(parent,v,weight>0?0:-2,-2,weight);
     }
-    private void button(LinearLayout parent,String name,boolean active,Runnable action){
+    private TextView button(LinearLayout parent,String name,boolean active,Runnable action){
         TextView t=label(parent,name,15,active?BG:INK,0);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(45));
         t.setPadding(dp(14),dp(6),dp(14),dp(6));box(t,active?TEAL:0xff243b44);t.setFocusable(true);
-        t.setOnClickListener(v->{if(!busy)action.run();});
+        t.setOnClickListener(v->{if(!busy)action.run();});return t;
     }
     private LinearLayout line(LinearLayout parent){
         LinearLayout v=add(parent,row(),-1,-2,0);box(v,CARD);v.setPadding(dp(12),dp(7),dp(12),dp(7));return v;
@@ -99,19 +103,20 @@ public final class Controls extends Activity {
         display=Typeface.createFromAsset(getAssets(),"display.ttf");
         LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(18),dp(10),dp(18),dp(10));
         setContentView(root);
-        LinearLayout header=add(root,row(),-1,-2,0);brand=label(header,"WANCOMPASS   /   OWNER",15,TEAL,1);
-        status=label(header,"",13,MUTE,2);
-        button(header,"Refresh",false,this::refresh);
-        button(header,"Lock & return",false,this::finish);
+        header=add(root,row(),-1,-2,0);brand=label(header,"WANCOMPASS",15,TEAL,1);
+        status=label(header,"",13,MUTE,1);
+        refreshButton=button(header,"Refresh",false,this::refresh);
+        exitButton=button(header,"Home",false,this::finish);
+        exitButton.setOnClickListener(v->finish());
         body=add(root,column(),-1,0,1);
         try{
             base=controllerUrl(this);
             tls=controllerTls(this);
             if(page==2){
-                role="guest";brand.setText("WANCOMPASS   /   GUEST");
+                role="guest";brand.setText("WANCOMPASS   /   SPEED TESTS");
                 authorization=guestAuth(this);refresh();
-            }else login();
-        }catch(Exception e){label(body,"Owner access needs setup on this display.",24,GOLD,0);}
+            }else login("");
+        }catch(Exception e){label(body,"Check the tablet connection settings.",24,GOLD,0);}
         onUserInteraction();
     }
     static String controllerUrl(Activity activity)throws Exception{
@@ -134,27 +139,70 @@ public final class Controls extends Activity {
     private static String basic(String user,String code){
         return "Basic "+android.util.Base64.encodeToString((user+":"+code).getBytes(java.nio.charset.StandardCharsets.UTF_8),2);
     }
-    private void login(){
-        brand.setText("WANCOMPASS   /   "+role.toUpperCase(Locale.US));
-        authorization="";body.removeAllViews();body.setGravity(Gravity.TOP);
-        label(body,"Home network controls",34,INK,0);
-        label(body,"Enter your "+role+" code. This view locks after 3 minutes of inactivity.",16,MUTE,0);
-        EditText code=add(body,new EditText(this),310,62,0);
-        code.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        code.setSaveEnabled(false);code.setHint("Access code");code.setSingleLine();
-        code.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
-        code.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        Runnable enter=()->{
-            if(code.length()==0)return;
-            authorization=basic(role,code.getText().toString());
-            code.setText("");((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(code.getWindowToken(),0);
-            refresh();
-        };
-        button(body,"Unlock",true,enter);
-        code.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){enter.run();return true;}return false;});
+    private void login(String message){
+        handler.removeCallbacks(poll);
+        role="";authorization="";entering=true;panel=null;byId.clear();devices.clear();clearDigits();
+        brand.setText("WANCOMPASS   /   HOME");status.setText("");
+        header.setVisibility(View.VISIBLE);refreshButton.setVisibility(View.GONE);exitButton.setText("Cancel");
+        body.removeAllViews();body.setGravity(Gravity.CENTER);
+        LinearLayout pad=add(body,column(),410,-2,0);
+        pad.setGravity(Gravity.CENTER_HORIZONTAL);
+        label(pad,"Enter your code",32,INK,0);
+        passMessage=label(pad,message.isEmpty()?"Use your family or owner code.":message,15,message.isEmpty()?MUTE:GOLD,0);
+        passDots=label(pad,"",22,TEAL,0);passDots.setGravity(Gravity.CENTER);passDots.setMinHeight(dp(46));
+        for(String[] row:new String[][]{{"1","2","3"},{"4","5","6"},{"7","8","9"},{"Clear","0","Delete"}}){
+            LinearLayout keys=add(pad,row(),-1,62,0);
+            for(String key:row){
+                TextView t=button(keys,key,false,()->typeKey(key));
+                t.setTextSize(key.length()==1?24:16);
+                LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)t.getLayoutParams();
+                lp.width=0;lp.weight=1;lp.height=-1;
+            }
+        }
+        signInButton=button(pad,"Sign in",true,this::submit);
+        signInButton.getLayoutParams().width=-1;signInButton.setMinHeight(dp(54));
+        updateDots();
+        label(pad,"Locks after 3 minutes of inactivity",13,MUTE,0);
+    }
+    private void clearDigits(){
+        for(int i=0;i<digits.length();i++)digits.setCharAt(i,'0');
+        digits.setLength(0);
+    }
+    private void updateDots(){
+        int n=digits.length();
+        passDots.setText(n==0?"—":new String(new char[n]).replace("\0","●  ").trim());
+        passDots.setContentDescription(n+" digits entered");
+        boolean ready=n==8||n==10;
+        signInButton.setEnabled(ready);signInButton.setAlpha(ready?1f:.4f);
+    }
+    private void typeKey(String key){
+        if(busy||!entering)return;
+        if(key.equals("Clear"))clearDigits();
+        else if(key.equals("Delete")){
+            if(digits.length()>0){digits.setCharAt(digits.length()-1,'0');digits.setLength(digits.length()-1);}
+        }else if(digits.length()<10)digits.append(key);
+        passMessage.setText("Enter all digits, then tap Sign in.");passMessage.setTextColor(MUTE);
+        updateDots();
+    }
+    private void submit(){
+        if(busy||!entering||!signInButton.isEnabled())return;
+        // Code length selects the existing login name. Only the Pi authenticates it.
+        role=digits.length()==10?"owner":"family";
+        page=role.equals("owner")?4:2;
+        authorization=basic(role,digits.toString());clearDigits();updateDots();
+        passMessage.setText("Checking your code…");
+        refresh();
+    }
+    @Override public boolean onKeyDown(int key,KeyEvent event){
+        if(entering){
+            if(key>=KeyEvent.KEYCODE_0&&key<=KeyEvent.KEYCODE_9){typeKey(String.valueOf(key-KeyEvent.KEYCODE_0));return true;}
+            if(key==KeyEvent.KEYCODE_DEL){typeKey("Delete");return true;}
+            if(key==KeyEvent.KEYCODE_ENTER){submit();return true;}
+        }
+        return super.onKeyDown(key,event);
     }
     @Override public void onUserInteraction(){handler.removeCallbacks(lock);handler.postDelayed(lock,180000);}
-    @Override protected void onPause(){super.onPause();closed=true;authorization="";handler.removeCallbacksAndMessages(null);
+    @Override protected void onPause(){super.onPause();closed=true;clearDigits();authorization="";handler.removeCallbacksAndMessages(null);
         for(Dialog d:new ArrayList<>(dialogs))d.dismiss();finish();}
     @Override protected void onDestroy(){worker.shutdownNow();handler.removeCallbacksAndMessages(null);super.onDestroy();}
     private void api(String path,JSONObject payload,Result callback){
@@ -179,13 +227,22 @@ public final class Controls extends Activity {
             final int http=code;final JSONObject response=result;
             runOnUiThread(()->{
                 if(closed||isFinishing())return;busy=false;
-                if(http==401){status.setText("Check your access code.");if(role.equals("guest"))role="owner";login();return;}
+                if(http==401){
+                    if(role.equals("guest"))status.setText("Guest access needs setup.");
+                    else login("Code not accepted. Try again.");
+                    return;
+                }
                 if(response==null||http>=400){
                     String msg=http==429?"Please wait before trying again.":payload==null?"Cannot refresh. Check Wi-Fi and the Pi.":"Result uncertain. Refresh before repeating this action.";
                     if(response!=null)msg=response.optString("error",response.optString("reason",msg));
                     status.setText("Refresh required");
-                    if(authorization.length()>0&&panel==null&&!role.equals("guest"))login();
+                    if(entering){login(http==429?"Please wait before trying again.":"Cannot reach the Pi. Try again.");return;}
                     info("Could not finish",msg);return;
+                }
+                if(entering){
+                    entering=false;body.setGravity(Gravity.TOP);
+                    brand.setText("WANCOMPASS   /   "+role.toUpperCase(Locale.US));
+                    refreshButton.setVisibility(View.VISIBLE);exitButton.setText("Log out");
                 }
                 status.setText("Updated "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date()));
                 try{callback.show(response);}catch(Exception e){info("Incomplete response","Refresh the list before continuing.");}
@@ -203,20 +260,61 @@ public final class Controls extends Activity {
             render();
         });
     }
-    private void tabs(){
-        body.removeAllViews();LinearLayout nav=add(body,row(),-1,-2,0);
-        if(!role.equals("owner")){
-            button(nav,"Home",false,this::finish);
-            button(nav,"Speed tests",true,this::refresh);
-            if(role.equals("guest"))button(nav,"Family sign in",false,()->signIn("family"));
-            button(nav,"Owner sign in",false,()->signIn("owner"));
-            return;
-        }
-        button(nav,"Home",page==4,()->{page=4;refresh();});
-        for(int i=0;i<4;i++){int n=i;button(nav,names[i],page==i,()->{
-            page=n;offset=0;query="";all=false;body.removeAllViews();refresh();});}
+    private void navigate(int next){
+        if(!role.equals("owner")||entering||busy)return;
+        page=next;offset=0;query="";all=false;
+        if(next!=2&&panel!=null)render();
+        else {tabs();label(body,"Loading…",18,MUTE,0);}
+        refresh();
     }
-    private void signIn(String next){handler.removeCallbacks(poll);role=next;login();}
+    private void section(LinearLayout row,String title,int id){
+        TextView t=button(row,title,false,()->navigate(id));
+        t.setTextSize(14);
+        t.setTextColor(page==id?TEAL:MUTE);
+        box(t,page==id?0xff16372f:BG);
+    }
+    private void tabs(){
+        body.removeAllViews();
+        if(!role.equals("owner"))return;
+        LinearLayout nav=add(body,row(),-1,-2,0);
+        boolean inspect=page==0||page==1||page==3;
+        button(nav,"Home",page==4,()->navigate(4));
+        button(nav,"Inspector",inspect,()->navigate(0));
+        button(nav,"Speed tests",page==2,()->navigate(2));
+        if(inspect){
+            label(nav,"",12,MUTE,1);
+            section(nav,"Devices",0);
+            section(nav,"Groups",1);
+            section(nav,"Review",3);
+        }
+    }
+    private void settings(){
+        if(!role.equals("owner")||entering)return;
+        SharedPreferences prefs=getSharedPreferences("panel",MODE_PRIVATE);
+        String dim=prefs.getBoolean("dimmed",false)?"Use normal brightness":"Dim display";
+        show(new AlertDialog.Builder(this).setTitle("Display settings").setItems(
+            new String[]{"Set renewal dates",dim,"Android settings","Home app settings"},(dialog,which)->{
+                if(which==0)renewalMenu(prefs);
+                if(which==1){
+                    prefs.edit().putBoolean("dimmed",!prefs.getBoolean("dimmed",false)).apply();
+                    info("Brightness saved","The shared Home screen will use this setting.");
+                }
+                if(which>=2)startActivity(new Intent(which==2?Settings.ACTION_SETTINGS:Settings.ACTION_HOME_SETTINGS));
+            }).setNegativeButton("Close",null));
+    }
+    private void renewalMenu(SharedPreferences prefs){
+        show(new AlertDialog.Builder(this).setTitle("Renewal reminder on this display")
+            .setItems(new String[]{"Primary Internet","Secondary Internet"},(d,index)->{
+                Calendar today=Calendar.getInstance();
+                DatePickerDialog picker=new DatePickerDialog(this,(view,year,month,day)->
+                    prefs.edit().putString("renewal"+index,String.format(Locale.US,"%04d-%02d-%02d",year,month+1,day)).apply(),
+                    today.get(Calendar.YEAR),today.get(Calendar.MONTH),today.get(Calendar.DAY_OF_MONTH));
+                picker.setTitle(index==0?"Primary renewal date":"Secondary renewal date");
+                picker.setButton(android.content.DialogInterface.BUTTON_NEUTRAL,"Clear date",(dialog,which)->prefs.edit().remove("renewal"+index).apply());
+                picker.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                dialogs.add(picker);picker.setOnDismissListener(x->dialogs.remove(picker));picker.show();
+            }));
+    }
     private static String units(double n){
         if(Double.isNaN(n))return "—";
         return n>=1e9?String.format(Locale.US,"%.2f GB",n/1e9):String.format(Locale.US,"%.1f MB",n/1e6);
@@ -256,15 +354,25 @@ public final class Controls extends Activity {
                 if(action.optString("id").equals("prefer_wan1")||action.optString("id").equals("pause"))
                     label(controls,(action.optString("id").equals("pause")?"Pause":"WAN preference")+(action.optBoolean("enabled")?" available":" locked"),15,action.optBoolean("enabled")?TEAL:GOLD,0);
             }
-            button(home,"Return to shared home and lock",false,this::finish);
+            LinearLayout tools=add(home,row(),-1,-2,0);
+            button(tools,"Review devices",false,()->navigate(3));
+            button(tools,"Display settings",false,this::settings);
             return;
         }
         if(page==1){groups();return;}
         LinearLayout filters=add(body,row(),-1,-2,0);
         String[] ranges={"Today","This month","This year"};
-        for(int i=0;i<3;i++){int id=i;button(filters,ranges[i],i==period,()->{period=id;offset=0;render();});}
-        button(filters,mode.equals("partial")?"Partial counters":"DPI intervals",false,()->{mode=mode.equals("partial")?"verified":"partial";offset=0;render();});
-        button(filters,all?"All records":"Router list",false,()->{all=!all;offset=0;render();});
+        if(page==0){
+            for(int i=0;i<3;i++){int id=i;button(filters,ranges[i],i==period,()->{period=id;offset=0;render();});}
+            label(filters,"",12,MUTE,1);
+            button(filters,"Filters",false,()->{
+                boolean[] opts={all,mode.equals("verified")};
+                show(new AlertDialog.Builder(this).setTitle("Usage filters")
+                    .setMultiChoiceItems(new String[]{"Include all saved devices","Only count DPI intervals"},opts,(d,i,b)->opts[i]=b)
+                    .setPositiveButton("Apply",(d,w)->{all=opts[0];mode=opts[1]?"verified":"partial";offset=0;render();})
+                    .setNegativeButton("Cancel",null));
+            });
+        }
         button(filters,query.isEmpty()?"Find device":"Clear search",false,()->{
             if(!query.isEmpty()){query="";offset=0;render();return;}
             EditText field=new EditText(this);field.setHint("Name, address or group");
@@ -291,7 +399,7 @@ public final class Controls extends Activity {
         });
         long wan=panel.optJSONObject("wan").optLong(periods[period]);
         LinearLayout summary=line(body);
-        label(summary,page==3?shown.size()+" to review":listed+" listed  /  "+devices.size()+" saved",23,INK,1);
+        label(summary,page==3?shown.size()+" to review":all?"All saved devices  ·  "+shown.size():listed+" listed  /  "+devices.size()+" saved",23,INK,1);
         label(summary,page==3?"New addresses can be private Wi-Fi identities. Verify before acting.":
             (reporting==0?"No samples":units(measured)+" across "+reporting+" devices")+"   ·   Internet links "+(wan>0?units(wan):"—"),15,TEAL,0);
         label(body,!panel.optBoolean("fresh")?"Router list delayed. Check again before acting.":page==3?
@@ -328,12 +436,14 @@ public final class Controls extends Activity {
             "\n"+observed+"\nRouter rule "+actual+(item.optLong("route_expires_at")>0?" until "+when(item.optLong("route_expires_at")):"")+
             (item.has("pause")?"\nPause "+item.optString("pause")+"   "+when(item.optLong("pause_until")):"")+
             "\n"+flags(item);
-        String[] choices={"Sample current traffic","Change Internet connection or pause","Review ownership","Rename device"};
-        LinearLayout layout=column();TextView note=label(layout,message,15,MUTE,0);note.setPadding(dp(20),0,dp(20),0);
+        String[] choices={"Live traffic","Connection, pause & priority","Ownership","Rename"};
+        LinearLayout layout=column();layout.setPadding(dp(16),0,dp(16),0);
+        TextView note=label(layout,message,15,MUTE,0);note.setPadding(dp(6),0,dp(6),dp(10));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle(item.optString("title")).setView(layout).setNegativeButton("Close",null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialogs.add(dialog);dialog.setOnDismissListener(x->dialogs.remove(dialog));
-        for(int i=0;i<choices.length;i++){int index=i;button(layout,choices[i],false,()->{
+        LinearLayout usage=add(layout,row(),-1,-2,0),identity=add(layout,row(),-1,-2,0);
+        for(int i=0;i<choices.length;i++){int index=i;button(i<2?usage:identity,choices[i],false,()->{
             dialog.dismiss();
             if(index==0)traffic("mac="+mac);
             if(index==1)actions(item,false);
@@ -372,7 +482,7 @@ public final class Controls extends Activity {
             label(r,g.optString("name")+"   ·   "+g.optJSONArray("members").length()+" devices",19,INK,1);
             button(r,"Edit members",false,()->edit(g));
             button(r,"Traffic",false,()->traffic("group_id="+g.optInt("id")));
-            button(r,"Internet",false,()->actions(g,true));
+            button(r,"Connection & priority",false,()->actions(g,true));
             button(r,"Ungroup",false,()->confirm("Remove "+g.optString("name")+"?","This removes the group. Individual router rules remain.","Ungroup",()->
                 api("device-groups/delete",json("id",g.optInt("id"),"expected",g),d->refresh())));
         }
@@ -460,7 +570,9 @@ public final class Controls extends Activity {
         return String.format(Locale.US,"%.1f / %.1f Mbps",t.optDouble("down_mbps"),t.optDouble("up_mbps"));
     }
     private void speed(JSONObject d)throws Exception{
-        tabs();JSONObject agent=d.getJSONObject("agent");boolean online=agent.optBoolean("connected");
+        tabs();
+        if(role.equals("family"))label(body,"Speed tests",28,INK,0);
+        JSONObject agent=d.getJSONObject("agent");boolean online=agent.optBoolean("connected");
         LinearLayout top=line(body);
         label(top,!online?"Wired PC offline":agent.optBoolean("queued")?"Test queued":"Wired PC · "+explanation(agent.optString("state")),23,online?TEAL:GOLD,1);
         if(!role.equals("guest")&&online&&agent.optBoolean("ethernet_ok")&&!agent.optBoolean("queued")&&!"measuring".equals(agent.optString("state")))

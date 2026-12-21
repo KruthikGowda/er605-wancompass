@@ -4,38 +4,36 @@ Home is the shared screen. The two cards show Internet reachability, traffic bei
 
 ```mermaid
 flowchart TD
-  H[Shared Home] --> S[Speed tests]
-  H --> L1[Weather and local air quality]
-  H --> I[Internet and Services]
-  S --> G[Guest]
-  G --> P[Check both connections from the Pi]
-  G --> V[Check Wi-Fi at the Vivo]
-  S --> F[Family sign in]
-  F --> P
-  F --> V
-  F --> W[Wired test when PC is ready]
-  H --> D[Devices, Groups or Review]
-  D --> A[Owner code]
-  S --> A
-  A --> O[Owner Home and navigation]
-  O --> R[Review new or unusual activity]
-  O --> B[Devices and groups]
-  O --> T[All speed tests]
-  B --> C[Select action and duration]
+  H[Shared Home] --> S[Guest speed tests]
+  H --> I[Tap a card for details]
+  S --> P[Run Pi or Vivo checks]
+  H --> A[Sign in with keypad]
+  A -->|Rejected| A
+  A -->|Family| F[Speed tests including wired PC]
+  A -->|Owner| O[Owner Home]
+  O --> B[Inspector]
+  O --> T[Speed tests]
+  O --> D[Display settings]
+  B --> R[Devices, groups and review]
+  R --> C[Select a target and action]
   C --> E{Router checks pass?}
   E -->|Yes| Y[Review exact targets and reservations]
   Y --> Z[Confirm and check router response]
   E -->|No| N[Read reason and leave unchanged]
-  O --> L[Lock and return]
+  O --> L[Log out]
+  F --> L
   L --> H
 ```
 
 | Journey | How to get there | What you can do |
 | --- | --- | --- |
-| Guest | Home → Weather or Speed tests | Tap the weather summary for local conditions and the forecast. Run a Pi check or test Vivo Wi-Fi without accessing the household device list. |
-| Family | Speed tests → Family sign in → enter family code | Use the guest functions and request a wired measurement when the PC is connected over gigabit Ethernet. Home closes the private view. |
-| Owner | Devices, Groups or Review → owner code, or Speed tests → Owner sign in | Open Home for the review count, the largest recorded user today and control availability. Inspect devices, use groups, run all tests or review a routing change. |
-| Finish | Lock & return | Close the controls. Backgrounding or three minutes of inactivity closes the private view too. |
+| Guest | Tap a Home card or Speed tests | Check weather, Internet or services. Run a Pi or Vivo test without seeing the household inventory. |
+| Family | Sign in → family code → Sign in | Request a wired test when the PC is connected over gigabit Ethernet. |
+| Owner | Sign in → owner code → Sign in | Open Home, Inspector or Speed tests. Owner Home includes Display settings for renewal reminders, brightness and Android settings. |
+| Finish | Log out | Return to shared Home. Backgrounding or three minutes of inactivity closes the private view too. |
+
+The keypad masks the code. Delete corrects the last digit and Clear starts over. No role selection is needed. Enter the complete code before tapping Sign in. Only the Pi can approve the requested access.
+
 
 ## Which speed should I read?
 
@@ -57,11 +55,11 @@ flowchart TD
 
 ## Review and control
 
-1. Use **Devices → All records** to include older identities and devices outside the current router list. Search, open a device, check its address with the owner and give it a recognizable name. A private Wi-Fi address can create another entry for the same phone.
+1. Open **Inspector → Devices → Filters → Include all saved devices** to include older identities and devices outside the current router list. Search, open a device, check its address with the owner and give it a recognizable name. A private Wi-Fi address can create another entry for the same phone.
 2. Use **Today**, **This month** or **This year** to rank the bytes observed within the calendar period. Retained history can cover only part of the period. Ordinary counters and DPI intervals are separate. Missing traffic makes the ranking incomplete.
 3. In **Review**, check unknown listed devices, first appearances in the last day, items marked for review and unexpected managed rule changes. An upload flag requires at least 500 MB in at least 30 observed minutes and a rate above five times the middle prior daily rate for the same source. It requires three prior days with an observed hour in the last week. These are prompts to investigate. They cannot identify a person or diagnose malware.
 4. Group membership edits use a saved snapshot to detect conflicting changes. Review group routing separately after changing membership. Selecting a preferred connection allows fallback. An exclusive route, Internet pause and traffic priority each need their own support and verification.
-5. Read the change preview before confirming a device or group action. Temporary route expiry can leave newly created reservations. A matching rule in the router does not prove the selected device actually changed paths.
+5. Open a device and choose **Connection, pause & priority** or use **Connection & priority** on a group. Read the change preview before confirming. Temporary route expiry can leave newly created reservations. A matching rule in the router does not prove the selected device actually changed paths.
 
 ## Before enabling automatic steering
 
