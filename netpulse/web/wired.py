@@ -17,6 +17,7 @@ import time
 from netpulse.storage import sqlite
 from netpulse.router import links
 from netpulse.speedtest import trace, origin_asns
+from netpulse.web.cloud import dashboard_link
 
 SOCKET = "/run/wancompass-wired/agent.sock"
 NAMES = ("WAN1", "WAN2")
@@ -121,7 +122,7 @@ class Bridge:
         if router.get("ok") and fresh(router.get("checked_at"), now, router.get("links_max_age_seconds") or 600):
             links_data.update(router_ports=router.get("ethernet_ports", []),router_checked=router.get("checked_at"))
         return {"agent": agent, "now": now, "paths": paths, "tests": history[-180:], "router": stats,
-                "ethernet": links_data,
+                "ethernet": links_data, "cloud":dashboard_link(),
                 "pi_running": bool(getattr(getattr(mon, "tester", None), "running", False))}
 
     def verify(self):
@@ -179,10 +180,12 @@ class Bridge:
 
 def attach(board, path):
     links.attach(board,path)
+    from netpulse.web import cloud
+    bridge = Bridge(board, path)
+    cloud.attach(board,bridge)
     uid = os.environ.get("WANCOMPASS_WIRED_UID")
     if not uid or not hasattr(socket, "SO_PEERCRED"):
         return
-    bridge = Bridge(board, path)
 
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):

@@ -94,7 +94,7 @@ td,td:first-child,td:nth-child(2){border:0;padding:0;text-align:left}td:before{c
 <div class="tools">
 <article><div class="kicker">Wired PC · Cloudflare</div><h2 id="agent">Checking agent</h2><p id="schedule">One daily test per eligible path after 04:00. Busy links wait.</p><div id="budget"></div></article>
 <article><h2>Local Wi-Fi</h2><p>Check the path from this device to the wired PC. Both devices must be on your LAN.</p><a id="wifi" hidden target="_blank" rel="noopener noreferrer">Launch LibreSpeed ↗</a><small id="noWifi">Waiting for the PC</small></article>
-<article><h2>Grafana</h2><p>Explore traffic, packet loss and latency over time. History is collected while the PC is on.</p><a id="charts" hidden href="http://127.0.0.1:3270/d/home-wan" target="_blank" rel="noopener noreferrer">Explore charts ↗</a><small id="noCharts">Available on the wired PC</small></article>
+<article><h2>Grafana</h2><p id="chartScope">Explore traffic, packet loss and latency over time. Local Grafana records while the PC is on.</p><a id="cloudCharts" hidden target="_blank" rel="noopener noreferrer">Open cloud dashboard ↗</a><a id="charts" hidden href="http://127.0.0.1:3270/d/home-wan" target="_blank" rel="noopener noreferrer">Local PC charts ↗</a><small id="noCharts">Available on the wired PC</small></article>
 </div>
 <section id="history" class="panel"><div class="row"><div><h2>Wired test history</h2><p class="mute">Historical results • Download and upload in Mbps • Latency in ms</p></div>
 <select id="filter" aria-label="Filter by connection"><option value="">Both WANs</option><option>WAN1</option><option>WAN2</option></select></div>
@@ -221,6 +221,13 @@ function draw(){
  const wifi=!stale&&a.lan_ready&&(a.connected||data.isolated)&&/^\d{1,3}(\.\d{1,3}){3}$/.test(a.lan);
  $('wifi').hidden=!wifi;$('noWifi').hidden=wifi;if(wifi)$('wifi').href='http://'+a.lan+':8780/';
  $('charts').hidden=!(data.desktop&&a.grafana_ready);$('noCharts').hidden=!$('charts').hidden;
+ const cloud=data.cloud||{};
+ const cloudUrl=typeof cloud.url==='string'&&/^https:\/\/[a-z0-9-]+\.grafana\.net\/d\/[a-zA-Z0-9_\/-]+$/.test(cloud.url)?cloud.url:null;
+ $('cloudCharts').hidden=!cloudUrl;
+ if(cloudUrl){
+  $('cloudCharts').href=cloudUrl;$('noCharts').hidden=true;
+  $('chartScope').textContent=cloud.active?'The Pi sends measurements directly to Grafana Cloud, even with the PC off.':'Cloud dashboard prepared. Data uploads are waiting for connection activation.';
+ }
  $('paths').innerHTML=paths.map(p=>{
   const r=data.tests.filter(x=>x.wan===p.name).sort((a,b)=>b.ts-a.ts)[0];
   const ok=!stale&&p.web_total&&p.web_passes===p.web_total;

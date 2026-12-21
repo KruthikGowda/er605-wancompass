@@ -1,0 +1,46 @@
+// Copy to /etc/alloy/config.alloy after choosing the metrics endpoint and user ID.
+// The token file contains only a metrics:write token for this Grafana Cloud stack.
+prometheus.scrape "wancompass" {
+  targets = [{
+    "__address__" = "127.0.0.1:9186",
+    "job" = "wancompass",
+    "instance" = "home-pi",
+  }]
+  forward_to = [prometheus.relabel.wancompass.receiver]
+  scrape_interval = "30s"
+  scrape_timeout = "8s"
+  sample_limit = 100
+  body_size_limit = "16KiB"
+}
+prometheus.relabel "wancompass" {
+  forward_to = [prometheus.remote_write.cloud.receiver]
+  rule {
+    source_labels = ["__name__"]
+    regex = "wc_.*"
+    action = "keep"
+  }
+  rule {
+    action = "labelkeep"
+    regex = "__name__|job|instance|wan|port|device"
+  }
+}
+prometheus.remote_write "cloud" {
+  endpoint {
+    url = "https://PROMETHEUS_ENDPOINT.grafana.net/api/prom/push"
+    basic_auth {
+      username = "METRICS_USER_ID"
+      password_file = "/etc/alloy/wancompass.token"
+    }
+    queue_config {
+      capacity = 1000
+      max_shards = 1
+      max_samples_per_send = 100
+      batch_send_deadline = "30s"
+    }
+  }
+  wal {
+    truncate_frequency = "1h"
+    min_keepalive_time = "5m"
+    max_keepalive_time = "24h"
+  }
+}

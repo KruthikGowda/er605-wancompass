@@ -5,14 +5,15 @@ from pathlib import Path
 SOURCE = {"type": "prometheus", "uid": "wancompass"}
 
 
-def dashboard():
+def dashboard(datasource="wancompass", cloud=False):
+    source = {"type":"prometheus","uid":datasource}
     panels = []
     age = "(time() - wc_agent_seen_seconds < 100)"
 
     def panel(title, unit, series, x, y, width=12, height=8, stat=False, decimals=1):
         targets = []
         for i, (query, label) in enumerate(series):
-            targets.append({"refId": chr(65 + i), "datasource": SOURCE,
+            targets.append({"refId": chr(65 + i), "datasource": source,
                             "expr": query + " and on() " + age, "legendFormat": label,
                             "instant": stat, "range": not stat})
         defaults = {"unit": unit, "decimals": decimals, "min": 0, "noValue": "No sample",
@@ -27,7 +28,7 @@ def dashboard():
                        "legend": {"displayMode": "list", "placement": "bottom",
                                   "showLegend": True, "calcs": ["lastNotNull", "max"]}}
         panels.append({"id": len(panels)+1, "type": "stat" if stat else "timeseries",
-                       "title": title, "datasource": SOURCE, "targets": targets,
+                       "title": title, "datasource": source, "targets": targets,
                        "gridPos": {"x": x, "y": y, "w": width, "h": height},
                        "fieldConfig": {"defaults": defaults, "overrides": []}, "options": options})
 
@@ -55,7 +56,9 @@ def dashboard():
     for i,(key,title,unit) in enumerate((("available_mib","Available memory","MiB"),
                                         ("free_gib","Disk free","GiB"),("temp_c","Temperature","celsius"))):
         panel("Pi  /  "+title,unit,[("wc_pi_"+key+lan,title)],i*8,46,8,6)
-    return {"uid":"home-wan", "title":"WANCompass / Internet performance", "editable":False,
+    return {"uid":"wancompass-pi" if cloud else "home-wan",
+            "title":"WANCompass / Home network" if cloud else "WANCompass / Internet performance",
+            "editable":cloud,
             "schemaVersion":39, "version":1, "refresh":"30s", "time":{"from":"now-6h","to":"now"},
             "timezone":"browser", "panels":panels}
 

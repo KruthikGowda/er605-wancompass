@@ -1,5 +1,8 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+if (Test-Path -LiteralPath ../netpulse/metrics.py) {
+    Copy-Item -LiteralPath ../netpulse/metrics.py -Destination metric_format.py
+}
 function Invoke-MonitorDocker {
     & docker.exe @args
     if ($LASTEXITCODE -ne 0) { throw 'Docker operation failed.' }

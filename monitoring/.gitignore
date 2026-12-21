@@ -7,3 +7,4 @@ state.json
 heartbeat.json
 worker.pid
 agent.lock
+metric_format.py
