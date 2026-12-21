@@ -61,7 +61,8 @@ class CloudMetrics(unittest.TestCase):
         d=dashboard("cloud-metrics",True)
         self.assertEqual(d["uid"],"wancompass-pi")
         self.assertTrue(d["editable"])
-        self.assertEqual(len(d["panels"]),20)
+        self.assertEqual(len(d["panels"]),24)
+        self.assertIn("wc_wifi_test_down_mbps",str(d["panels"]))
         for p in d["panels"]:
             self.assertEqual(p["datasource"]["uid"],"cloud-metrics")
             for t in p["targets"]:

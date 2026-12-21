@@ -204,11 +204,14 @@ public final class MainActivity extends Activity {
             daily.setText("Used today  \u2193 "+bytes(number(wan,"dailyDown"))+"   \u2191 "+bytes(number(wan,"dailyUp")));
             JSONObject test=wan.optJSONObject("wired");
             JSONObject check=latest[index],pi=check==null?null:check.optJSONObject("pi_test");
+            JSONObject phone=check==null?null:check.optJSONObject("vivo");
+            boolean wifi=phone!=null&&phone.optLong("at")>(test==null?0:test.optLong("at"));
+            if(wifi)test=phone;
             boolean usePi=pi!=null&&pi.optLong("ts")>(test==null?0:test.optLong("at"));
             double stamp=usePi?number(pi,"ts"):number(test,"at");
             double age=System.currentTimeMillis()/1000.0-stamp;
             String title=age>=0&&age<=86400?"Latest test":"Past test";
-            String origin=usePi?"Pi · hardware limited":"Wired PC";
+            String origin=usePi?"Pi · hardware limited":wifi?"Vivo Wi-Fi":"Wired PC";
             if(check!=null&&check.optLong("pi_failed_at")>0&&(!finite(stamp)||check.optLong("pi_failed_at")>stamp))title="Pi failed · previous";
             wired.setText(finite(stamp)&&stamp>0?title+"   ↓ "+fmt(usePi?number(pi,"down_mbps"):number(test,"down"))+"   ↑ "+fmt(usePi?number(pi,"up_mbps"):number(test,"up"))+" Mbps\n"+origin+" · "+ago(stamp):"Open Speed tests to check this connection");
             graph.invalidate();
@@ -271,9 +274,13 @@ public final class MainActivity extends Activity {
         JSONObject agent=data.optJSONObject("pc");boolean online=current&&agent!=null&&agent.optBoolean("online");
         pc.setText(online?"PC speed-test runner online":"PC speed-test runner offline \u00b7 home monitoring continues");pc.setTextColor(online?GREEN:AMBER);
         services.setText("Vivo dashboard   "+(current?"Online":"Unavailable")+"\n\nVivo automation   "+(current&&a!=null&&a.optBoolean("online")?"Running":"Unknown / unavailable")+"\n\nPi network monitor   "+(fresh?"Fresh data":"Stale / unavailable"));
-        JSONObject speed=data.optJSONObject("phoneSpeed");
-        tests.setText("Using now = traffic being used, not your maximum speed. Near zero is normal when idle.\n"+
-            (speed==null?"Vivo Wi-Fi: no test recorded yet.":"Vivo Wi-Fi: "+fmt(number(speed,"down"))+" / "+fmt(number(speed,"up"))+" Mbps \u00b7 "+ago(number(speed,"at"))+" \u00b7 WAN unverified")+"\nWi-Fi and wired results remain separate; speeds are not added together.");
+        StringBuilder measured=new StringBuilder("Vivo Wi-Fi   ·   Download / upload   ·   Open Speed tests to compare sources and dates.");
+        for(int i=0;i<2;i++){
+            JSONObject sample=latest[i]==null?null:latest[i].optJSONObject("vivo");
+            measured.append(i==0?"\nPrimary     ":"\nSecondary   ").append(sample==null?"No verified result":
+                String.format(Locale.US,"%.1f / %.1f Mbps   ·   %s",number(sample,"down"),number(sample,"up"),ago(number(sample,"at"))));
+        }
+        tests.setText(measured);
         Intent battery=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memory);
         int level=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);boolean charging=battery!=null&&battery.getIntExtra(BatteryManager.EXTRA_PLUGGED,0)!=0;
@@ -298,7 +305,15 @@ public final class MainActivity extends Activity {
             c.setRequestProperty("Authorization",Controls.guestAuth(this));
             try{
                 if(c.getResponseCode()!=200)return;
-                JSONArray paths=new JSONObject(read(c.getInputStream(),262144)).getJSONArray("paths");
+                JSONObject summary=new JSONObject(read(c.getInputStream(),262144));
+                JSONArray paths=summary.getJSONArray("paths");
+                JSONObject phone=summary.optJSONObject("phone"),samples=phone==null?null:phone.optJSONObject("paths");
+                for(int i=0;i<paths.length();i++){
+                    JSONObject item=paths.getJSONObject(i);
+                    item.remove("pi_history");
+                    JSONArray values=samples==null?null:samples.optJSONArray(item.optString("name"));
+                    if(values!=null&&values.length()>0)item.put("vivo",values.getJSONObject(values.length()-1));
+                }
                 runOnUiThread(()->{
                     for(int i=0;i<paths.length();i++){
                         JSONObject item=paths.optJSONObject(i);if(item==null)continue;

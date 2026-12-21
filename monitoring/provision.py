@@ -62,6 +62,11 @@ def dashboard(datasource="wancompass", cloud=False):
                                            "1":{"text":"Connected","color":"green"}}}])
     panel("PC last connected", "s", [("time() - wc_wired_pc_seen_seconds","Last heartbeat")],
           12,52,12,4,True,0)
+    for i,(source_name,caption) in enumerate((("pi","Pi checks"),("wifi","Verified Wi-Fi"))):
+        metric = "wc_"+source_name+"_test_"
+        panel(caption+"  /  Last result", "Mbps",
+              [(metric+"down_mbps","{{wan}} down"),(metric+"up_mbps","{{wan}} up")],0,56+5*i,16,5,True)
+        panel(caption+"  /  Age","s",[("time() - "+metric+"timestamp_seconds","{{wan}}")],16,56+5*i,8,5,True)
     return {"uid":"wancompass-pi" if cloud else "home-wan",
             "title":"WANCompass / Home network" if cloud else "WANCompass / Internet performance",
             "editable":cloud,

@@ -136,6 +136,29 @@ See [Cloudflare's speed testing project](https://github.com/cloudflare/speedtest
 for the measurement endpoints. Public test traffic discloses the egress IP
 to the provider. The bounded samples are independent of its full browser test.
 
+For optional paired tests, configure `paired_mac` under `phone` only after
+reviewing the exact address and authorizing the single-phone preferences.
+The tablet owner must review a fresh plan before a manual pair. The first
+run can create a persistent reservation and managed address objects. It
+leaves the reusable policy disabled on return to Auto. Current-line tests
+by guests and family have no router write authority.
+
+Set `phone.times` to an array of local 24-hour times only for an authorized
+schedule. Omit it to disable scheduling. Paired schedules require a successful
+confirmed pair on the configured identity and an existing reservation.
+They skip busy links and consume up to about 72 MB per pair. A change to
+firmware, group membership, address, ownership of a rule or routing status
+can stop testing. Check the reported status and route before repeating.
+The Pi stores a restoration record before it changes the route and retries
+after service restart. Its timed preference is a second fallback. Leave the
+monitor and tablet controller running through recovery. A Pi outage can delay
+restoration. No strict routing or pause rules are used.
+
+Verified Wi-Fi samples are stored separately from the wired and Pi histories.
+The temporary public addresses used for comparison stay out of the dashboard,
+database and metrics. The phone's local status file retains only the latest
+unassigned Wi-Fi sample. The Pi supplies verified history and comparison data.
+
 To disable commands, remove the optional listener configuration from its
 active path and restart the monitor. Remove the phone's speed token and
 restart its panel service. Existing status collection can continue.
@@ -174,8 +197,5 @@ Do not stop or alter the network monitor, Telegram, metrics exporter or Node-RED
 ## Current limits
 
 Smart-device control requires a real Home
-Assistant integration and owner account authorization. Daily Vivo Wi-Fi speed
-sampling is not enabled by this feature. `phone-speed.json` is an optional,
-validated input with `source: "vivo_wifi"`, Unix `at`, `down` and `up`; its WAN is
-always shown unverified. A future scheduler needs a supported measurement
-provider, a data budget and reliable Wi-Fi/charging/background checks.
+Assistant integration and owner account authorization. Keep the phone on
+home Wi-Fi and charged. Its background service cannot verify battery health.

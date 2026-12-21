@@ -129,7 +129,7 @@ def handler(board, path, auth_file, allowed, roles=None):
                 self.path = "/api/wired"
                 return self._json(dict(agent={k:data["agent"].get(k) for k in fields},
                     phone=data.get("phone"),
-                    paths=[{k:p.get(k) for k in ("name","reason","web_passes","pi_test","pi_failed_at")} for p in data["paths"]],
+                    paths=[{k:p.get(k) for k in ("name","reason","web_passes","web_total","pi_test","pi_history","pi_failed_at")} for p in data["paths"]],
                     tests=data["tests"], now=data["now"], pi_running=data["pi_running"]))
             if command == "wifi":
                 return self.wifi_test(runner)
@@ -200,7 +200,8 @@ def handler(board, path, auth_file, allowed, roles=None):
                 if self._authorized():
                     return self.wifi_test(board.get_extra("wired"))
                 return
-            if self.path in {"/api/device-groups/save", "/api/device-groups/delete", "/api/review"}:
+            if self.path in {"/api/device-groups/save", "/api/device-groups/delete", "/api/review",
+                             "/api/wifi/preview", "/api/wifi/both"}:
                 if not self._authorized():
                     return
                 try:
@@ -210,6 +211,14 @@ def handler(board, path, auth_file, allowed, roles=None):
                     body = json.loads(self.rfile.read(size))
                     if not isinstance(body, dict):
                         raise ValueError()
+                    if self.path.startswith("/api/wifi/"):
+                        phone = board.get_extra("phone_wifi")
+                        if not phone or not phone.pair:
+                            return self._json({"error":"Direct testing is not configured."}, 409)
+                        peer = self.client_address[0]
+                        if self.path.endswith("/preview"):
+                            return self._json(*phone.pair.preview(peer))
+                        return self._json(*phone.pair.launch(peer, body))
                     if self.path == "/api/review":
                         mac, status = normalize_mac(body.get("mac")), body.get("status")
                         if not mac or status not in ("ours", "guest", "unknown", "watch"):
@@ -287,6 +296,11 @@ def attach(board, path):
         board.set_extra("tablet_server", server)
         if settings.get("phone"):
             from netpulse.web.phone import Phone
-            board.set_extra("phone_wifi", Phone(path, settings["phone"]))
+            phone = Phone(path, settings["phone"], board.get_extra("wired"))
+            if settings["phone"].get("paired_mac"):
+                from netpulse.web.phone_pair import Pair
+                phone.pair = Pair(phone, board.get_extra("action_control"), settings["phone"]["paired_mac"])
+            board.set_extra("phone_wifi", phone)
+            phone.start()
     except Exception:
         logging.getLogger(__name__).exception("Tablet controller unavailable")

@@ -28,6 +28,21 @@ test('renewal dates use India calendar days and reject impossible dates',()=>{
  assert.equal(renewalInfo({WAN1:{renewalDate:'2026-02-30'}},now)[0].date,null);
  assert.equal(renewalInfo({},now)[1].date,null);
 });
+test('Vivo needs matching before and after traces on all three original sockets',async()=>{
+ const {consensus,runner}=require('./wifi');
+ const ip='192.0.2.7',streams=[1,2,3].map(()=>({before:ip,after:ip}));
+ assert.equal(consensus(streams),ip);
+ assert.equal(consensus(streams.slice(1)),null);
+ for(const change of [{after:null},{before:'192.0.2.8'},{changed:true}]){
+  assert.equal(consensus([streams[0],streams[1],{...streams[2],...change}]),null);
+ }
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wifi-route-'));
+ try{
+  const run=runner(dir,async()=>({down:100,egress:ip}));
+  assert.equal((await run('local'))[1].egress,ip);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir,'phone-speed.json'))),{down:100});
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('Vivo binds Wi-Fi, reserves budget and preserves the last good sample',async()=>{
  const {address,runner}=require('./wifi');
  const local='192.0.2.5',row={address:local,family:'IPv4'};

@@ -57,6 +57,16 @@ def metrics(data):
         for direction in ("down", "up"):
             add("rate_"+direction+"_mbps", path.get(direction+"_mbps"), name)
             add("today_"+direction+"_bytes", path.get(direction+"_bytes"), name)
+        pi = path.get("pi_test") or {}
+        wifi = ((data.get("phone") or {}).get("paths") or {}).get(name, [])
+        if pi:
+            for k in ("down_mbps","up_mbps"):
+                add("pi_test_"+k, pi.get(k), name)
+            add("pi_test_timestamp_seconds", pi.get("ts"), name)
+        if wifi and wifi[-1].get("wan")==name:
+            for k in ("down","up"):
+                add("wifi_test_"+k+"_mbps", wifi[-1].get(k), name)
+            add("wifi_test_timestamp_seconds", wifi[-1].get("at"), name)
         tests = [r for r in data["tests"] if r["wan"] == name and r["trigger"] == "wired_pc"]
         if tests:
             row = max(tests, key=lambda x:x["ts"])

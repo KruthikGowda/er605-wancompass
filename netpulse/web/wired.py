@@ -72,6 +72,9 @@ class Bridge:
     def request(self):
         now = time.time()
         with self.lock:
+            phone = self.board.get_extra("phone_wifi")
+            if phone and phone.lock.locked():
+                return {"error": "Wait for the Vivo test to finish."}, 409
             if not fresh(self.seen, now, 90):
                 return {"error": "Wired PC offline. Start the desktop agent."}, 409
             if self.info.get("state") == "measuring" or fresh(self.requested, now, 300):
@@ -111,6 +114,8 @@ class Bridge:
             diagnostics = [r for r in reversed(tests) if r["wan"] == item["name"]
                            and r["trigger"] in ("manual", "scheduled", "pi_diagnostic")
                            and r["ts"] <= now + 5]
+            item["pi_history"] = [{k:r[k] for k in ("ts","down_mbps","up_mbps")}
+                                  for r in diagnostics if not r["error"]][:30][::-1]
             latest = next((r for r in diagnostics if not r["error"]), None)
             if diagnostics and diagnostics[0]["error"]:
                 item["pi_failed_at"] = diagnostics[0]["ts"]

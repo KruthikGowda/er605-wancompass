@@ -13,6 +13,8 @@ flowchart TD
   A -->|Owner| O[Owner Home]
   O --> B[Inspector]
   O --> T[Speed tests]
+  T --> Q[Test Vivo on both]
+  Q --> V[Review the phone and confirm]
   O --> D[Display settings]
   B --> R[Devices, groups and review]
   R --> C[Select a target and action]
@@ -38,9 +40,11 @@ The keypad masks the code. Delete corrects the last digit and Clear starts over.
 ## Which speed should I read?
 
 - **Run Pi check** attempts each available connection separately. The hardware can limit the result. Shared guest and family requests allow one per hour and three per rolling day. The owner uses the monitor's existing budget and cooldown. A 25 MB download and 10 MB upload per line uses about 70 MB for both lines before overhead.
-- **Test Vivo Wi-Fi** uses the phone's wireless interface. It makes three parallel HTTPS transfers in each of two rounds per direction. It transfers about 36 MB including warm-up before overhead. One minute between attempts and 24 attempts in a rolling day limit accidental repeats. Failed attempts consume an allowance. The result represents Wi-Fi at the phone and the Internet route the router selected. It stays separate from both providers.
+- **Test Vivo Wi-Fi** checks the current path. It uses three parallel HTTPS transfers in each of two rounds per direction. Each check uses about 36 MB before overhead. Allow a minute between attempts and up to 24 in a rolling day. Failed attempts count too. The Pi identifies a provider only when all measurement connections keep their original sockets and agree with the same distinct WAN address before and after the test.
+- **Owner → Speed tests → Test Vivo on both** checks the current line first. Review the exact phone, address and reservation before confirming. After a minute, the Pi temporarily prefers the other line for this phone, tests again, then restores automatic routing. The phone transfers the data directly. The reservation, address group and disabled preference stay for reuse. If a path cannot be verified, no result is credited to the intended line by assumption.
+- The comparison table shows Internet checks and the latest successful Vivo, PC and Pi measurements side by side. Tap a number for up to 30 observations from that same source and line. Check the dates before comparing speeds. An older result is retained after a failed run.
 - **Test wired speed** needs the Windows runner. It can use 1.28 GB for both lines. The agent needs four data connections and a timing connection whose observed Internet address matches the intended line. Missing a matching route does not establish an ISP outage. An old successful result keeps its original date.
-- Home and Performance choose the latest successful per-line result. The detailed speed view keeps the other source visible with its date. A failed Pi attempt leaves the previous success in place. Avoid running tests simultaneously.
+- Tablet Home shows the latest successful per-line result with its source. Performance compares all three sources, with Pi and PC results on the traffic cards. A failed attempt leaves the previous success in place. Avoid running tests simultaneously.
 
 ## What keeps running with Windows off?
 

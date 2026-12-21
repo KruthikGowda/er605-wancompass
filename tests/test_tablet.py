@@ -13,7 +13,7 @@ from unittest.mock import Mock
 
 from netpulse.storage import sqlite, usage
 from netpulse.web import app, tablet
-from netpulse.web.phone import Phone
+from netpulse.web.phone import Phone, match_wan
 
 MAC = "02-00-00-00-00-01"
 
@@ -68,7 +68,39 @@ class Tablet(unittest.TestCase):
         for changed in ({"wan": "WAN1"}, {"at": 1}, {"down": -1}, {"up": float("nan")}):
             phone._measure.return_value = ({**sample, **changed}, 200)
             self.assertEqual(phone.request(idle)[1], 503)
-        self.assertEqual(phone.snapshot(), dict(sample=sample, running=False))
+        self.assertEqual(phone.snapshot()["sample"], sample)
+        self.assertEqual(phone.snapshot()["paths"], {"WAN1":[],"WAN2":[]})
+        self.assertFalse(phone.snapshot()["running"])
+
+    def test_phone_verification_schedule_and_source_isolation(self):
+        refs = {"WAN1":"1.1.1.1","WAN2":"8.8.8.8"}
+        for other in (None, {}, {"WAN1":"1.1.1.1"}, dict(refs,WAN2="1.1.1.1"),
+                      dict(refs,WAN2="9.9.9.9")):
+            self.assertEqual(match_wan("1.1.1.1",refs,other),"unverified")
+        self.assertEqual(match_wan("8.8.8.8",refs,refs),"WAN2")
+        self.assertEqual(match_wan("1.1.1.1",refs,refs),"WAN1")
+        self.assertEqual(match_wan(None,refs,refs),"unverified")
+        phone = Phone.__new__(Phone)
+        phone.store = sqlite.KeyValueFile(self.path)
+        phone.lock = threading.Lock()
+        phone.bridge = Mock()
+        phone.bridge.verify.return_value = refs
+        phone.bridge.data.return_value = dict(agent=dict(connected=False),pi_running=False,paths=[])
+        now = int(time.time())
+        phone.schedule = [time.strftime("%H:%M",time.localtime(now))]
+        sample = dict(at=now-1,down=123,up=50,wan="unverified",source="vivo_wifi",egress=refs["WAN1"])
+        phone._measure = Mock(return_value=(sample,200))
+        phone.scheduled(now)
+        phone.scheduled(now)
+        phone._measure.assert_called_once()
+        self.assertEqual(phone.snapshot()["paths"]["WAN1"][0]["down"],123)
+        self.assertNotIn("egress",phone.store.get("phone_wifi_history"))
+        phone._measure.return_value = (dict(sample,at=now,egress=None),200)
+        phone.request(phone.bridge.data())
+        snap = phone.snapshot()
+        self.assertEqual(snap["sample"]["wan"],"unverified")
+        self.assertEqual(len(snap["paths"]["WAN1"]),1)
+        self.assertFalse(snap["paths"]["WAN2"])
 
     def test_group_concurrent_edit(self):
         g = tablet.edit_group(self.path, dict(name="Test",members=[MAC]),False)

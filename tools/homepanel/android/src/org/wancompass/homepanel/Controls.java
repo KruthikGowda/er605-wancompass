@@ -213,7 +213,7 @@ public final class Controls extends Activity {
             JSONObject result=null;int code=0;HttpsURLConnection c=null;
             try{
                 c=(HttpsURLConnection)new URL(base+"/api/"+endpoint).openConnection();c.setSSLSocketFactory(tls);
-                c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(5000);c.setReadTimeout(32000);
+                c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(5000);c.setReadTimeout(55000);
                 c.setRequestProperty("Authorization",auth);
                 if(payload!=null){
                     c.setRequestProperty("Origin",base);c.setRequestProperty("X-WANCompass","wired");
@@ -566,54 +566,109 @@ public final class Controls extends Activity {
         }
     }
     private String speeds(JSONObject t){
+        if(t.has("at"))return String.format(Locale.US,"%.1f / %.1f Mbps",t.optDouble("down"),t.optDouble("up"));
         if(t.isNull("down_mbps")||t.isNull("up_mbps"))return "Incomplete result";
         return String.format(Locale.US,"%.1f / %.1f Mbps",t.optDouble("down_mbps"),t.optDouble("up_mbps"));
     }
+    private void directPair(){
+        api("wifi/preview",json("review",true),plan->{
+            String message="Test the Vivo directly on both lines? This uses about 72 MB and takes a few minutes.\n\n"+
+                plan.getString("ip")+"   ·   "+plan.getString("mac")+"\n"+
+                (plan.optBoolean("reserve")?"The router will keep this address reserved for the Vivo. ":"")+
+                "Only the Vivo will temporarily prefer the other line. The Pi will restore automatic routing and verify it. The disabled rule and address group stay for reuse.";
+            confirm("Review Vivo routing",message,"Test both lines",()->api("wifi/both",
+                json("token",plan.optString("token"),"confirmed",true),r->refresh()));
+        });
+    }
+    private LinearLayout cell(LinearLayout r,float weight){
+        return add(r,column(),0,-2,weight);
+    }
+    private void compare(LinearLayout parent,JSONObject d,String title,String sub,String kind)throws Exception{
+        LinearLayout r=line(parent),key=cell(r,.86f);
+        label(key,title,20,INK,0);label(key,sub,13,MUTE,0);
+        JSONObject phone=d.optJSONObject("phone"),verified=phone==null?null:phone.optJSONObject("paths");
+        for(String name:new String[]{"WAN1","WAN2"}){
+            LinearLayout col=cell(r,1);
+            JSONObject path=null;
+            JSONArray paths=d.getJSONArray("paths");
+            for(int i=0;i<paths.length();i++)if(name.equals(paths.getJSONObject(i).optString("name")))path=paths.getJSONObject(i);
+            if(kind.equals("health")){
+                label(col,routes(name),24,INK,0);
+                String reason=path==null?"Waiting for status":path.optString("reason");
+                label(col,reason,14,"Internet reachable".equals(reason)?TEAL:GOLD,0);continue;
+            }
+            JSONArray history=new JSONArray();
+            if(kind.equals("phone")&&verified!=null)history=verified.optJSONArray(name);
+            if(kind.equals("pi")&&path!=null)history=path.optJSONArray("pi_history");
+            if(kind.equals("pc")){
+                JSONArray samples=d.getJSONArray("tests");
+                for(int i=0;i<samples.length();i++){
+                    JSONObject test=samples.getJSONObject(i);
+                    if(name.equals(test.optString("wan")))history.put(test);
+                }
+            }
+            if(history==null||history.length()==0){
+                label(col,"—",22,MUTE,0);
+                label(col,"No verified result",14,MUTE,0);
+            }else{
+                JSONObject latest=history.getJSONObject(history.length()-1);
+                long at=latest.optLong("at",latest.optLong("ts"));
+                boolean historical=d.optLong("now")-at>86400;
+                label(col,speeds(latest),23,historical?GOLD:TEAL,0);
+                label(col,when(at)+(historical?"   ·   Historical":""),13,MUTE,0);
+                final JSONArray saved=history;
+                col.setOnClickListener(v->{
+                    StringBuilder details=new StringBuilder("Download / upload\n");
+                    for(int j=saved.length()-1;j>=Math.max(0,saved.length()-30);j--){
+                        JSONObject t=saved.optJSONObject(j);
+                        details.append("\n").append(when(t.optLong("at",t.optLong("ts")))).append("    ").append(speeds(t)).append("\n");
+                    }
+                    info(title+"   ·   "+routes(name),details.toString());
+                });
+            }
+            if(kind.equals("pi")&&path!=null&&path.optLong("pi_failed_at")>0)
+                label(col,"Latest attempt failed",13,GOLD,0);
+            JSONObject agent=d.optJSONObject("agent"),outcomes=agent.optJSONObject("outcomes");
+            if(kind.equals("pc")&&agent.optBoolean("connected")&&outcomes!=null&&"no_route".equals(outcomes.optString(name)))
+                label(col,"PC could not verify this line",13,GOLD,0);
+        }
+    }
     private void speed(JSONObject d)throws Exception{
         tabs();
-        if(role.equals("family"))label(body,"Speed tests",28,INK,0);
         JSONObject agent=d.getJSONObject("agent");boolean online=agent.optBoolean("connected");
+        JSONObject phone=d.optJSONObject("phone"),pair=phone==null?null:phone.optJSONObject("pair");
+        boolean running=phone!=null&&phone.optBoolean("running");
+        boolean occupied=running||d.optBoolean("pi_running")||agent.optBoolean("queued")||(online&&"measuring".equals(agent.optString("state")));
         LinearLayout top=line(body);
-        label(top,!online?"Wired PC offline":agent.optBoolean("queued")?"Test queued":"Wired PC · "+explanation(agent.optString("state")),23,online?TEAL:GOLD,1);
-        if(!role.equals("guest")&&online&&agent.optBoolean("ethernet_ok")&&!agent.optBoolean("queued")&&!"measuring".equals(agent.optString("state")))
+        label(top,!online?"Wired PC offline":agent.optBoolean("queued")?"Test queued":"Wired PC · "+explanation(agent.optString("state")),21,online?TEAL:GOLD,1);
+        if(!occupied&&role.equals("owner")&&pair!=null&&!pair.optBoolean("recovery"))
+            button(top,"Test Vivo on both",true,this::directPair);
+        if(!occupied&&phone!=null)button(top,"Test Vivo Wi-Fi",false,()->confirm("Check Wi-Fi on the current line?","Uses about 36 MB. The Pi verifies which line the phone used. Allow a minute between runs, up to 24 per day.","Run Wi-Fi test",
+            ()->api("wifi",json(),r->{refresh();info("Vivo Wi-Fi",speeds(r)+"   ·   "+routes(r.optString("wan")));})));
+        if(!occupied&&!role.equals("guest")&&online&&agent.optBoolean("ethernet_ok"))
             button(top,"Test wired speed",true,()->confirm("Test both connections?","The PC tries each reachable path. This can use up to 1.28 GB of test data and briefly slow the network.","Start test",
                 ()->api("wired",json(),r->{refresh();info("Speed test",r.optString("message"));})));
-        if(!d.optBoolean("pi_running"))button(top,"Run Pi check",false,()->confirm("Run a Pi speed check?","The Pi tests reachable connections with real traffic. Its Ethernet port limits the measured speed.","Run check",
+        if(!occupied)button(top,"Run Pi check",false,()->confirm("Run a Pi speed check?","The Pi tests reachable connections with real traffic. Its Ethernet port limits the measured speed.","Run check",
             ()->api("speedtest",json(),r->{refresh();info("Pi check",r.optBoolean("started")?"Started. Results refresh here.":r.optString("reason"));})));
-        label(body,"Latest speed   ·   download / upload   ·   Pi and Vivo work with the PC off",15,MUTE,0);
-        if(!role.equals("owner"))label(body,"Shared Pi checks use about 70 MB. One per hour, up to three in 24 hours.",14,GOLD,0);
-        LinearLayout content=list();JSONArray paths=d.getJSONArray("paths"),tests=d.getJSONArray("tests");
-        JSONObject phone=d.optJSONObject("phone");
+        if(occupied)label(top,running?"Vivo test in progress":"Testing…",16,GOLD,0);
+        LinearLayout content=list();
+        compare(content,d,"Connection","Internet checks from the Pi","health");
+        compare(content,d,"Vivo Wi-Fi","Direct from the phone","phone");
+        compare(content,d,"Wired PC",online?"Gigabit Ethernet runner":"Showing saved results","pc");
+        compare(content,d,"Pi check","Limited by Pi hardware","pi");
         if(phone!=null){
-            LinearLayout wifi=line(content),title=add(wifi,column(),0,-2,1);
-            JSONObject sample=phone.optJSONObject("sample");
-            label(title,sample==null?"Vivo Wi-Fi":String.format(Locale.US,"Vivo Wi-Fi   %.1f / %.1f Mbps",sample.optDouble("down"),sample.optDouble("up")),22,INK,0);
-            label(title,(sample==null?"No test yet":when(sample.optLong("at")))+"   ·   Wi-Fi only, provider unknown",14,MUTE,0);
-            if(phone.optBoolean("running"))label(wifi,"Testing…",16,TEAL,0);
-            else button(wifi,"Test Vivo Wi-Fi",true,()->confirm("Check speed near the Vivo?","Uses about 36 MB. Leave the phone on home Wi-Fi. Allow a minute between runs, up to 24 a day.","Run Wi-Fi test",
-                ()->api("wifi",json(),r->{refresh();info("Vivo Wi-Fi",String.format(Locale.US,"%.1f Mbps down   ·   %.1f Mbps up",r.optDouble("down"),r.optDouble("up")));})));
-        }
-        for(int i=0;i<paths.length();i++){
-            JSONObject path=paths.getJSONObject(i);String wan=path.getString("name");
-            LinearLayout r=line(content),left=add(r,column(),0,-2,1);
-            label(left,routes(wan),26,INK,0);
-            label(left,path.optString("reason"),14,MUTE,0);
-            JSONObject outcomes=agent.optJSONObject("outcomes");
-            if(online&&outcomes!=null)label(left,explanation(outcomes.optString(wan,"Waiting")),15,GOLD,0);
-            LinearLayout right=add(r,column(),0,-2,1);JSONObject best=null;
-            for(int j=0;j<tests.length();j++){
-                JSONObject t=tests.getJSONObject(j);
-                if(wan.equals(t.optString("wan"))&&(best==null||best.optLong("ts")<t.optLong("ts")))best=t;
+            JSONObject last=phone.optJSONObject("sample");
+            if(last!=null&&last.optString("wan").equals("unverified"))
+                label(content,"Unassigned Vivo Wi-Fi   ·   "+speeds(last)+"   ·   "+when(last.optLong("at")),15,GOLD,0);
+            if(pair!=null){
+                JSONObject prev=pair.optJSONObject("previous");
+                String state=pair.optString("stage");
+                if(pair.optBoolean("recovery"))state="Recovery pending · check Vivo routing";
+                else if(state.isEmpty()&&prev!=null&&prev.has("at"))state=prev.optString("message")+"   ·   "+when(prev.optLong("at"));
+                if(!state.isEmpty())label(content,state,15,!pair.optBoolean("recovery")&&!running&&prev!=null&&prev.optBoolean("ok")?TEAL:GOLD,0);
             }
-            JSONObject pi=path.optJSONObject("pi_test");
-            boolean recentPi=pi!=null&&(best==null||pi.optLong("ts")>best.optLong("ts"));
-            JSONObject latest=recentPi?pi:best,other=recentPi?best:pi;
-            if(latest!=null){
-                label(right,speeds(latest),25,TEAL,0);
-                label(right,(recentPi?"Pi · limited by hardware":"Wired PC")+"   ·   "+when(latest.optLong("ts"))+(d.optLong("now")-latest.optLong("ts")>86400?"   ·   Historical":""),14,MUTE,0);
-            }else label(right,"No successful test",16,GOLD,0);
-            if(other!=null)label(right,(recentPi?"Previous PC  ":"Previous Pi  ")+speeds(other)+"   ·   "+when(other.optLong("ts")),14,MUTE,0);
-            if(path.optLong("pi_failed_at")>0)label(left,"Pi check failed   ·   "+when(path.optLong("pi_failed_at")),14,GOLD,0);
         }
+        label(content,"Download / upload in Mbps   ·   Tap a result for history   ·   Pi and Vivo work with the PC off",14,MUTE,0);
+        if(!role.equals("owner"))label(content,"Shared Pi checks use about 70 MB. One per hour, up to three in 24 hours.",13,MUTE,0);
     }
 }

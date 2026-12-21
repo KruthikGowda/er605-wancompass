@@ -64,11 +64,9 @@ maximum as current capacity. A phone test without verified egress must not be
 assigned to Primary or Secondary. Being beside an access point does not remove
 its radio/device limitations.
 
-A phone scheduler should reserve a bounded transfer budget, avoid overlap with
-wired tests/busy links, use supported provider authorization and record failure
-reasons plus age. On the inspected rootless Android server, raw battery sysfs
-is inaccessible; do not pretend a charging guard exists without a supported
-Android API. This work does not enable such a scheduler.
+The optional phone scheduler uses bounded transfers, checks for other tests
+and skips busy links. Direct pairs require explicit setup for one device and
+a verified run. Keep the phone charged. There is no charging guard.
 
 ## Native network controls
 

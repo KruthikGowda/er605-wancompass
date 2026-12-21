@@ -89,8 +89,13 @@ td,td:first-child,td:nth-child(2){border:0;padding:0;text-align:left}td:before{c
 <div class="actions"><select id="hours" aria-label="Graph range"><option value="1">Last hour</option><option value="6">6 hours</option><option value="24">24 hours</option></select>
 <button id="run" disabled>Test wired speed ↗</button></div></section>
 <p role="status" id="notice"></p>
-<section id="phoneRow" class="row" hidden><div><div class="kicker">Vivo Wi-Fi · provider unknown</div><p id="phoneSample"></p></div>
-<button id="phoneTest">Test Vivo Wi-Fi</button></section>
+<section class="panel" id="comparison">
+<div class="row"><div><h2>Compare connections</h2><p class="mute">Download / upload in Mbps · Select a measurement to see its history</p></div>
+<button id="phoneTest" hidden>Test current Vivo connection</button></div>
+<table><thead><tr><th>Source</th><th>Primary</th><th>Secondary</th></tr></thead><tbody id="comparisonRows"></tbody></table>
+<p id="phoneSample" class="mute" role="status"></p>
+<details id="samples" hidden><summary id="sampleTitle"></summary><div id="sampleList"></div></details>
+</section>
 <section id="paths" class="grid" aria-label="WAN measurements"></section>
 <section id="ethernet" class="panel" aria-label="Ethernet connections" hidden></section>
 <div class="tools">
@@ -135,7 +140,7 @@ function graph(el,name){
 }
 function renderHistory(){
  const rows=(data.tests||[]).filter(r=>!$('filter').value||r.wan===$('filter').value).sort((a,b)=>b.ts-a.ts);
- const labels=[...document.querySelectorAll('th')].map(e=>e.textContent);
+ const labels=[...document.querySelectorAll('#history th')].map(e=>e.textContent);
  $('rows').innerHTML=rows.slice(0,limit).map(r=>'<tr>'+[r.wan,when(r.ts,r.date_only),r.trigger==='wired_pc'?'Cloudflare':'Ookla',fmt(r.down_mbps),fmt(r.up_mbps),fmt(r.idle_ms),fmt(r.loaded_ms),Number.isFinite(r.idle_ms)&&Number.isFinite(r.loaded_ms)?fmt(r.loaded_ms-r.idle_ms):'—'].map((v,i)=>'<td data-name="'+labels[i]+'">'+esc(v)+'</td>').join('')+'</tr>').join('');
  $('noTests').hidden=!!rows.length;$('more').hidden=rows.length<=limit;
 }
@@ -207,6 +212,34 @@ function showLinks(d,stale){
  }
 }
 let wifiBusy=false;
+function compareLines(){
+ const table=$('comparisonRows');
+ const sources=['Vivo Wi-Fi','Wired PC','Pi · hardware limited'];
+ const items=[];
+ const rows=['Internet checks',...sources].map((source,i)=>{
+  const cells=['WAN1','WAN2'].map((wan,n)=>{
+   const name=n?'Secondary':'Primary',p=data.paths.find(x=>x.name===wan);
+   const header='<td data-name="'+name+'">';
+   if(!i)return header+esc(Math.abs(Date.now()/1000-data.now)>100?'Status delayed':p?.reason||'Waiting')+'</td>';
+   const all=[null,data.phone?.paths?.[wan],data.tests.filter(t=>t.wan===wan),p?.pi_history][i]||[];
+   const sorted=all.slice().sort((a,b)=>(b.at??b.ts)-(a.at??a.ts)).slice(0,30);
+   if(!sorted.length)return header+'No verified result</td>';
+   const latest=sorted[0],ts=latest.at??latest.ts;
+   const speed=t=>fmt(t.down??t.down_mbps)+' / '+fmt(t.up??t.up_mbps);
+   const key=items.push({name:source+' · '+name, rows:sorted.map(t=>when(t.at??t.ts)+' · '+speed(t)+' Mbps')})-1;
+   return header+'<button class="sample" data-cell="'+key+'">'+speed(latest)+'</button><br><small>'+
+    esc(when(ts))+(data.now-ts>86400?' · Historical':'')+'</small></td>';
+  });
+  return '<tr><td data-name="Source">'+esc(source)+'</td>'+cells.join('')+'</tr>';
+ }).join('');
+ if(table.innerHTML!==rows)table.innerHTML=rows;
+ table.onclick=e=>{
+  const entry=items[e.target.dataset.cell];if(!entry)return;
+  $('sampleTitle').textContent=entry.name+' · Last '+entry.rows.length+' measurements';
+  $('sampleList').innerHTML=entry.rows.map(r=>'<p>'+esc(r)+'</p>').join('');
+  $('samples').hidden=false;$('samples').open=true;
+ };
+}
 function draw(){
  if(!data)return;
  const a=data.agent,paths=data.paths,good=paths.filter(p=>p.web_total&&p.web_passes===p.web_total).length,stale=Math.abs(Date.now()/1000-data.now)>100;
@@ -214,12 +247,17 @@ function draw(){
  $('headline').textContent=stale?'Monitoring is stale':paths.length!==2?'Waiting for both paths':good===2?'Both paths are online':good===1?'One path needs attention':'Check both connections';
  $('summary').textContent=data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':data.cloud?.active?'The Pi tracks Internet health and traffic and sends measurements to Grafana Cloud around the clock. Wired PC tests run when the desktop is available.':'The Pi tracks Internet health and traffic around the clock. Grafana history and wired PC tests require the desktop monitor to be running.';
  $('updated').textContent='Sampled '+when(data.now);
- $('phoneRow').hidden=!data.phone;
+ compareLines();
+ $('phoneTest').hidden=!data.phone;
  if(data.phone){
   const sample=data.phone.sample;
-  $('phoneSample').textContent=sample?'↓ '+fmt(sample.down)+' / ↑ '+fmt(sample.up)+' Mbps · '+when(sample.at):'No Wi-Fi check yet';
+  const pair=data.phone.pair;
+  const extra=sample?.wan==='unverified'?'Unassigned Vivo test · '+fmt(sample.down)+' / '+fmt(sample.up)+' Mbps · '+when(sample.at):'';
+  $('phoneSample').textContent=[pair?.recovery?'Check the Vivo route · recovery pending':pair?.stage||
+    (pair?.previous?.at?pair.previous.message+' · '+when(pair.previous.at):''),extra,
+    pair?'For both lines, sign in as owner on the tablet.':''].filter(Boolean).join('   ·   ');
   $('phoneTest').disabled=wifiBusy||stale||data.phone.running||data.pi_running||a.queued||(a.connected&&a.state==='measuring');
-  $('phoneTest').textContent=wifiBusy||data.phone.running?'Testing Wi-Fi…':'Test Vivo Wi-Fi';
+  $('phoneTest').textContent=wifiBusy||data.phone.running?'Testing Wi-Fi…':'Test current Vivo connection';
  }
  $('home').hidden=!!data.desktop;
  showLinks(data.ethernet,stale);
