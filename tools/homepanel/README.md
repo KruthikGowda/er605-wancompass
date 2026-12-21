@@ -36,7 +36,7 @@ Keep all device addresses, credentials, inventories, certificates, signing keys
 and build output outside the repository. Use owner-controlled private directories
 and restrictive permissions. Do not commit a preconfigured APK.
 
-1. On the Termux server, install `server.js` and `wifi.js` in a private application directory.
+1. On the Termux server, install `server.js`, `wifi.js` and `weather.js` in a private application directory.
    Configure a TLS certificate/key with a matching hostname/IP SAN, two different
    random tokens (at least 32 characters), and a private state directory.
 2. Supervise it as a separate runit service, for example `vivo-homepanel`, with
@@ -83,6 +83,30 @@ forward the API through the router, or expose old Android network debugging.
 Keep the fallback launcher, keyboard, Settings, providers, permission/installer
 services, Wi-Fi/Bluetooth stack and security/update infrastructure intact.
 
+## Local weather on the shared display
+
+To enable the optional forecast, add a `weather` object to the private phone
+server configuration with a short `city` label and numeric `latitude` and
+`longitude` for the nearest town. Use the town center and keep the coordinates
+out of git. This display uses India Standard Time. Restart only the panel service.
+
+The phone requests [Open-Meteo weather](https://open-meteo.com/en/docs)
+and [CAMS air quality via Open-Meteo](https://open-meteo.com/en/docs/air-quality-api)
+every 15 minutes. Requests include coordinates rounded to two decimal places.
+The label stays local. The weather provider sees the phone's public egress
+address. The free endpoints are for [noncommercial use](https://open-meteo.com/en/terms).
+No GPS permissions or extra PC services are needed.
+
+Tap the weather strip or **Weather** to see six upcoming hourly forecasts
+and five calendar days. The three-hour rain figure is the highest hourly
+probability in the next three forecast slots. Air quality uses the US AQI
+scale and regional PM2.5 estimates. These are outdoor model values, not
+readings from a sensor at home. Weather older than 90 minutes is marked
+saved, air estimates expire after three hours and weather expires after a day.
+The private cache survives restarts and keeps a failure of one feed from
+erasing the other. Remove the weather configuration and restart the service
+to stop external requests.
+
 ## Optional controls
 
 The separate LAN listener is off until `/etc/netpulse/tablet/settings.json` exists.
@@ -118,7 +142,7 @@ restart its panel service. Existing status collection can continue.
 ```powershell
 python -m unittest tests.test_homepanel -v
 $env:OPENSSL_BIN = 'C:/Program Files/Git/usr/bin/openssl.exe'
-node --test tools/homepanel/test_server.js
+node --test tools/homepanel/test_server.js tools/homepanel/test_weather.js
 python -m unittest discover -s tests -t .
 python -m tools.demo
 ```

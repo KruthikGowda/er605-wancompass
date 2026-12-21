@@ -5,6 +5,7 @@ Home is the shared screen. The two cards show Internet reachability, traffic bei
 ```mermaid
 flowchart TD
   H[Shared Home] --> S[Speed tests]
+  H --> L1[Weather and local air quality]
   H --> I[Internet and Services]
   S --> G[Guest]
   G --> P[Check both connections from the Pi]
@@ -31,7 +32,7 @@ flowchart TD
 
 | Journey | How to get there | What you can do |
 | --- | --- | --- |
-| Guest | Home → Speed tests | Run a Pi check or test Vivo Wi-Fi. Read dated results without seeing a list of household devices. |
+| Guest | Home → Weather or Speed tests | Tap the weather summary for local conditions and the forecast. Run a Pi check or test Vivo Wi-Fi without accessing the household device list. |
 | Family | Speed tests → Family sign in → enter family code | Use the guest functions and request a wired measurement when the PC is connected over gigabit Ethernet. Home closes the private view. |
 | Owner | Devices, Groups or Review → owner code, or Speed tests → Owner sign in | Open Home for the review count, the largest recorded user today and control availability. Inspect devices, use groups, run all tests or review a routing change. |
 | Finish | Lock & return | Close the controls. Backgrounding or three minutes of inactivity closes the private view too. |
@@ -49,6 +50,7 @@ flowchart TD
 | --- | --- |
 | Internet checks, usage collection, schedules, Telegram and remote metrics | Pi and router. Sending Telegram messages and cloud metrics needs Internet access. |
 | Shared Home graphs and service status | Pi collector, Vivo status server and tablet |
+| Local forecast, sunrise or sunset, UV and outdoor air estimates | Vivo status server and tablet. New weather samples need Internet access. |
 | Device list, groups, reviews, owner actions and Pi tests | Tablet and Pi controller, with fresh router data for live actions |
 | On-demand phone Wi-Fi test | Pi and Vivo, requested from the tablet or the authenticated Performance page |
 | Wired PC test and PC-hosted LAN speed page | Windows runner online. An offline runner leaves old results dated. |

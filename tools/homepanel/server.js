@@ -69,6 +69,7 @@ function start(configPath) {
  if(!config.readToken || config.readToken.length<32 || !config.writeToken || config.writeToken.length<32 ||
     equal(config.readToken,config.writeToken)) throw Error('Separate strong panel credentials required');
  fs.mkdirSync(config.stateDir,{recursive:true,mode:0o700});
+ const weather=config.weather?require('./weather').create(config.weather,config.stateDir):null;
  const wifi=typeof config.speedToken==='string'&&config.speedToken.length>=32&&
   !equal(config.readToken,config.speedToken)&&!equal(config.writeToken,config.speedToken)?
   require('./wifi').runner(config.stateDir):null;
@@ -112,6 +113,7 @@ function start(configPath) {
      {source:d.source,at:d.at,down:d.down,up:d.up,wan:'unverified'}:null;}catch{phoneSpeed=null;}
    const now=Date.now()/1000,result=compose(state,now,automation,phoneSpeed);
    result.renewals=renewalInfo(config.plans,now);
+   if(weather)result.weather=weather.snapshot();
    return json(res,200,result);
   }
   let body='',size=0;
@@ -132,6 +134,11 @@ function start(configPath) {
   });
  });
  server.requestTimeout=10000;server.headersTimeout=10000;
+ if(weather){
+  weather.refresh();
+  const updates=setInterval(weather.refresh,15*60*1000);
+  updates.unref();server.once('close',()=>clearInterval(updates));
+ }
  server.listen(config.port??8443,config.bind||'0.0.0.0',()=>console.log('Read-only home panel API ready'));
  return server;
 }

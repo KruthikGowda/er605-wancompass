@@ -61,6 +61,9 @@ public final class MainActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout root, nav, pages;
     private TextView clock, date, banner, source, automation, piHealth, tablet, pc, ports, lan, services, tests;
+    private WeatherView outlook, weather;
+    private TextView foot;
+    private static final String NETWORK_KEY="Green = working   ·   Amber = needs attention   ·   Using now is traffic, not your connection's maximum speed";
     private final ArrayList<WanBlock> wanBlocks=new ArrayList<WanBlock>();
     private final ArrayList<View> pageViews=new ArrayList<View>();
     private final ArrayList<TextView> tabs=new ArrayList<TextView>();
@@ -109,26 +112,30 @@ public final class MainActivity extends Activity {
         LinearLayout header=row();header.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout brand=column();brand.addView(label("WANCOMPASS   /   HOME"));
         brand.addView(text("Your home, at a glance.",29,INK,true));header.addView(brand,new LinearLayout.LayoutParams(0,dp(66),1));
+        outlook=new WeatherView(this,body,display,true);
+        outlook.setFocusable(true);outlook.setOnClickListener(v->selectPage(activePage==3?0:3));
+        header.addView(outlook,lp(456,58));addGap(header,22);
         LinearLayout time=column();time.setGravity(Gravity.RIGHT);clock=text("",30,INK,true);date=text("",12,MUTED,false);
-        time.addView(clock);time.addView(date);header.addView(time,lp(180,60));
+        time.addView(clock);time.addView(date);header.addView(time,lp(116,60));
         TextView menu=text("\u22ee",30,MUTED,false);menu.setGravity(Gravity.CENTER);menu.setContentDescription("Dashboard settings");
         menu.setOnClickListener(v->menu());header.addView(menu,lp(50,56));root.addView(header,lp(-1,72));
-        nav=row();String[] names={"Home","Internet","Services","Devices","Groups","Speed tests","Review"};
+        nav=row();String[] names={"Home","Internet","Services","Weather","Devices","Groups","Speed tests","Review"};
         for(int i=0;i<names.length;i++){
             final int page=i;TextView tab=text(names[i],15,MUTED,false);tab.setGravity(Gravity.CENTER);
             tab.setPadding(dp(6),0,dp(6),0);tab.setOnClickListener(v->{
-                if(page<3)selectPage(page);
-                else startActivity(new Intent(this,Controls.class).putExtra("page",page-3));
+                if(page<4)selectPage(page);
+                else startActivity(new Intent(this,Controls.class).putExtra("page",page-4));
             });tab.setFocusable(true);tabs.add(tab);
-            nav.addView(tab,lp(113,45));
+            nav.addView(tab,lp(108,45));
         }
         source=text("Connecting",12,MUTED,false);source.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         nav.addView(source,new LinearLayout.LayoutParams(0,dp(45),1));root.addView(nav,lp(-1,50));
         banner=text("",13,AMBER,false);banner.setPadding(dp(10),dp(6),dp(10),dp(6));banner.setBackground(box(Color.rgb(46,39,29),0));
         root.addView(banner,lp(-1,34));addGap(root,10);
         pages=column();root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
-        overview();network();servicePage();selectPage(0);
-        TextView foot=text("Green = working   \u00b7   Amber = needs attention   \u00b7   Using now is traffic, not your connection's maximum speed",11,MUTED,false);
+        overview();network();servicePage();
+        weather=new WeatherView(this,body,display,false);pages.addView(weather,lp(-1,-1));pageViews.add(weather);
+        foot=text(NETWORK_KEY,11,MUTED,false);selectPage(0);
         foot.setGravity(Gravity.CENTER_VERTICAL);root.addView(foot,lp(-1,26));immersive();
     }
     private void overview(){
@@ -165,6 +172,7 @@ public final class MainActivity extends Activity {
         page.addView(note,lp(-1,54));pages.addView(page,new LinearLayout.LayoutParams(-1,-1));pageViews.add(page);
     }
     private void selectPage(int page){
+        foot.setText(page==3?"Weather by Open-Meteo   ·   Air quality by CAMS via Open-Meteo   ·   Regional model estimates   ·   Times in IST":NETWORK_KEY);
         activePage=page;for(int i=0;i<pageViews.size();i++)pageViews.get(i).setVisibility(i==page?View.VISIBLE:View.GONE);
         for(int i=0;i<tabs.size();i++){tabs.get(i).setTextColor(i==page?INK:MUTED);tabs.get(i).setBackground(i==page?box(PANEL,LINE):null);}
     }
@@ -219,6 +227,8 @@ public final class MainActivity extends Activity {
         }
     }
     private void render(){
+        outlook.update(data.optJSONObject("weather"));
+        weather.update(data.optJSONObject("weather"));
         JSONObject pi=data.optJSONObject("pi"),a=data.optJSONObject("automation");
         boolean current=connected&&receivedAt>0&&System.currentTimeMillis()-receivedAt<35000;
         boolean fresh=current&&pi!=null&&pi.optBoolean("fresh");
