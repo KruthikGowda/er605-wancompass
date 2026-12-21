@@ -145,3 +145,9 @@ class Links(unittest.TestCase):
                 self.assertEqual(len(result["ethernet"]["router_ports"]),5)
             with patch("netpulse.web.wired.time.time",return_value=2400):
                 self.assertEqual(bridge.data()["ethernet"],{})
+            sqlite.insert_speedtest(db,{"trigger":"scheduled","ts":102,"wan":"WAN2","down_mbps":175})
+            sqlite.insert_speedtest(db,{"trigger":"manual","ts":103,"wan":"WAN2","error":"timeout"})
+            with patch("netpulse.web.wired.time.time",return_value=110):
+                item=bridge.data()["paths"][0]
+                self.assertEqual(item["pi_test"]["down_mbps"],175)
+                self.assertEqual(item["pi_failed_at"],103)

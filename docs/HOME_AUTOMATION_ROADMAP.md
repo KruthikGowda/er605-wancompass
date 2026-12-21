@@ -70,31 +70,26 @@ reasons plus age. On the inspected rootless Android server, raw battery sysfs
 is inaccessible; do not pretend a charging guard exists without a supported
 Android API. This work does not enable such a scheduler.
 
-## Native network controls: what is still missing
+## Native network controls
 
-The new tablet connection exports numeric monitoring data only. It has neither
-device inventory nor authority to call the existing WANCompass control APIs.
-There is no tablet hardware limitation preventing a touch-friendly controller,
-but adding buttons alone would not implement or verify the underlying actions.
+The [household journeys](TABLET_JOURNEYS.md) map shared Home, family access,
+owner controls, speed tests, device review and remaining live checks.
+The panel can request a Wi-Fi test on the phone while the PC is off.
+Automatic phone scheduling remains separate from scheduled dual-line Pi tests.
+Phone results are never assigned to a line without evidence.
 
-| Requested tablet action | Existing backend | Remaining work |
+## What can be automated
+
+| Equipment | Published interface and useful data | What still needs manual review |
 | --- | --- | --- |
-| Run a wired speed test | `POST /api/wired`, with offline/busy/cooldown feedback | Scoped authenticated tablet-to-Pi command path, queue/progress/results UI. Do not substitute the Pi-limited test and label it wired-PC capacity. |
-| Inspect devices and traffic | `/api/devices`, `/api/devices/traffic` | Private inventory API, native selection/detail UI and clear accounting coverage/freshness. Missing router-accounted traffic must stay unavailable rather than zero. |
-| Group/ungroup devices | `/api/device-groups` and save/delete endpoints | Group editor with existing uniqueness rules, history and read-back; group editing itself must not silently change routes. |
-| Prefer Primary/Secondary/Automatic | Route preview/apply endpoints and consolidated action controls | Device protection, reservations, firmware readiness, review/confirmation token, actual router read-back and timed restoration. |
-| Pause/resume with a timeout | Pause preview/apply and recovery controls | Existing enforcement validation still governs availability. IPv4-only scope, watchdog, timed recovery and protected infrastructure remain mandatory. |
-| Device priority or bandwidth caps | Advertised as `qos_priority: not_ready` | A separately verified ER605 QoS implementation. WAN preference is not bandwidth priority. Do not show an enabled control before this exists. |
+| [ER605](https://www.tp-link.com/us/business-networking/omada-router-wired-router/er605/v2.30/) | Standalone administration and monitoring capabilities depend on hardware and firmware. WANCompass currently reads the router's firmware-specific web forms. | Treat changes to preferences, device reservations, IPv4 pause and QoS as separate operations. No supported standalone general-purpose REST API was established. |
+| [Omada Controller](https://support.omadanetworks.com/bd/document/139218/) | TP-Link documents Open API access, scoped credentials and a controller endpoint catalog. | Check the actual controller version and supported endpoints for each desired operation before migrating. Back up and rehearse configuration recovery before adoption. Controller adoption alone cannot establish complete traffic accounting. |
+| [ES208G](https://www.omadanetworks.com/us/business-networking/omada-switch-agile/es208g/) | Port statistics, link state and port mirroring can help account for traffic that crosses this switch. | Confirm cabling. Access points connected directly to the router can exchange Internet traffic without traversing the switch. A switch mirror alone then misses their traffic. |
+| [Deco M4](https://www.tp-link.com/nordic/support/faq/1842/) | Keep routing on the ER605 in AP mode. Use reachability checks and router port negotiation to detect faults. | Confirm Ethernet backhaul in the Deco app. No supported M4 API for complete Wi-Fi control was established. A responding node does not prove backhaul type. |
 
-Use a narrow authenticated action bridge, not a general URL proxy or root shell.
-Preserve origin/authentication checks and preview/apply actor binding. Keep
-administration secrets on the Pi, use separate tablet operator authorization
-(for example an owner-unlocked control session), and never treat the read-only
-display token as router authority. A shared wall display also needs an idle
-control lock and a clear escape route.
-
-The next controller release should begin with device inspection, groups and
-wired-test requests. Route/pause buttons should reflect actual readiness and
-offer review/confirmation only when the existing backend permits them. Live
-router enforcement trials remain separate owner-authorized operations; this
-display release performs none.
+An always-on gigabit probe with enough processing capacity is the next step
+for higher throughput measurements. Verify its per-line egress and performance
+against a known wired result before relying on its readings. Keep storage
+recovery separate from monitoring deployment. For fuller device attribution,
+first draw every client path and decide where all traffic can be observed
+without double counting or affecting forwarding.

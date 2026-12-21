@@ -1,0 +1,507 @@
+package org.wancompass.homepanel;
+
+import android.app.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.text.InputType;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.net.URL;
+import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.net.ssl.*;
+import org.json.*;
+
+/** Short-lived owner console. No inventory, password or previews in preferences. */
+public final class Controls extends Activity {
+    private static final int BG=0xff0c171d, CARD=0xff14232a, INK=0xffefebdc,
+        MUTE=0xffaac0c5, TEAL=0xff64d8b4, GOLD=0xfff5b965;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final Handler handler=new Handler();
+    private final Runnable lock=()->finish();
+    private final Runnable poll=()->refresh();
+    private final String[] names={"Devices","Groups","Speed tests","Review","Home"};
+    private String role="owner";
+    private TextView brand;
+    private final String[] periods={"day","month","year"};
+    private int page,period,offset;
+    private boolean busy,closed,all;
+    private String query="",authorization="",base="",mode="";
+    private SSLSocketFactory tls;
+    private LinearLayout body;
+    private TextView status;
+    private Typeface bodyFont,display;
+    private JSONObject panel;
+    private final ArrayList<JSONObject> devices=new ArrayList<>();
+    private final Map<String,JSONObject> byId=new HashMap<>();
+    private final ArrayList<Dialog> dialogs=new ArrayList<>();
+    private interface Result {void show(JSONObject result) throws Exception;}
+    private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    private LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
+    private LinearLayout column(){LinearLayout v=row();v.setOrientation(LinearLayout.VERTICAL);return v;}
+    private void box(View v,int color){
+        GradientDrawable bg=new GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(6));v.setBackground(bg);
+    }
+    private <T extends View>T add(LinearLayout parent,T v,int width,int height,float weight){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height),weight);
+        p.setMargins(dp(3),dp(3),dp(3),dp(3));parent.addView(v,p);return v;
+    }
+    private TextView label(LinearLayout parent,String text,int size,int color,float weight){
+        TextView v=new TextView(this);v.setText(text);v.setTextSize(size);v.setTextColor(color);
+        v.setTypeface(size>=22?display:bodyFont);v.setGravity(Gravity.CENTER_VERTICAL);
+        return add(parent,v,weight>0?0:-2,-2,weight);
+    }
+    private void button(LinearLayout parent,String name,boolean active,Runnable action){
+        TextView t=label(parent,name,15,active?BG:INK,0);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(45));
+        t.setPadding(dp(14),dp(6),dp(14),dp(6));box(t,active?TEAL:0xff243b44);t.setFocusable(true);
+        t.setOnClickListener(v->{if(!busy)action.run();});
+    }
+    private LinearLayout line(LinearLayout parent){
+        LinearLayout v=add(parent,row(),-1,-2,0);box(v,CARD);v.setPadding(dp(12),dp(7),dp(12),dp(7));return v;
+    }
+    private LinearLayout list(){
+        ScrollView scroll=add(body,new ScrollView(this),-1,0,1);LinearLayout content=column();
+        scroll.addView(content,new ScrollView.LayoutParams(-1,-2));return content;
+    }
+    private AlertDialog show(AlertDialog.Builder b){
+        AlertDialog a=b.create();a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        a.setOnDismissListener(d->dialogs.remove(a));dialogs.add(a);a.show();return a;
+    }
+    private void info(String heading,String message){
+        show(new AlertDialog.Builder(this).setTitle(heading).setMessage(message).setPositiveButton("Close",null));
+    }
+    private void confirm(String heading,String message,String yes,Runnable action){
+        show(new AlertDialog.Builder(this).setTitle(heading).setMessage(message).setNegativeButton("Cancel",null)
+            .setPositiveButton(yes,(d,w)->action.run()));
+    }
+    private static JSONObject json(Object... items){
+        JSONObject j=new JSONObject();
+        try{for(int i=0;i<items.length;i+=2)j.put((String)items[i],items[i+1]);}
+        catch(JSONException e){throw new IllegalArgumentException(e);}return j;
+    }
+    private static String read(InputStream in)throws IOException{
+        try(InputStream s=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[8192];int n;
+            while((n=s.read(buf))!=-1){if(out.size()+n>2097152)throw new IOException();out.write(buf,0,n);}
+            return out.toString("UTF-8");
+        }
+    }
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        page=getIntent().getIntExtra("page",0);
+        bodyFont=Typeface.createFromAsset(getAssets(),"body.ttf");
+        display=Typeface.createFromAsset(getAssets(),"display.ttf");
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(18),dp(10),dp(18),dp(10));
+        setContentView(root);
+        LinearLayout header=add(root,row(),-1,-2,0);brand=label(header,"WANCOMPASS   /   OWNER",15,TEAL,1);
+        status=label(header,"",13,MUTE,2);
+        button(header,"Refresh",false,this::refresh);
+        button(header,"Lock & return",false,this::finish);
+        body=add(root,column(),-1,0,1);
+        try{
+            base=controllerUrl(this);
+            tls=controllerTls(this);
+            if(page==2){
+                role="guest";brand.setText("WANCOMPASS   /   GUEST");
+                authorization=guestAuth(this);refresh();
+            }else login();
+        }catch(Exception e){label(body,"Owner access needs setup on this display.",24,GOLD,0);}
+        onUserInteraction();
+    }
+    static String controllerUrl(Activity activity)throws Exception{
+            String base=read(new FileInputStream(new File(activity.getFilesDir(),"controller.url"))).trim();
+            URL url=new URL(base);
+            if(!url.getProtocol().equals("https")||url.getUserInfo()!=null)throw new IOException();
+            return base;
+    }
+    static javax.net.ssl.SSLSocketFactory controllerTls(Activity activity)throws Exception{
+            KeyStore ks=KeyStore.getInstance(KeyStore.getDefaultType());ks.load(null,null);
+            try(InputStream cert=new FileInputStream(new File(activity.getFilesDir(),"controller.crt"))){
+                ks.setCertificateEntry("controller",CertificateFactory.getInstance("X.509").generateCertificate(cert));
+            }
+            TrustManagerFactory tm=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());tm.init(ks);
+            SSLContext sc=SSLContext.getInstance("TLS");sc.init(null,tm.getTrustManagers(),null);return sc.getSocketFactory();
+    }
+    static String guestAuth(Activity activity)throws Exception{
+        return basic("guest",read(new FileInputStream(new File(activity.getFilesDir(),"guest.key"))).trim());
+    }
+    private static String basic(String user,String code){
+        return "Basic "+android.util.Base64.encodeToString((user+":"+code).getBytes(java.nio.charset.StandardCharsets.UTF_8),2);
+    }
+    private void login(){
+        brand.setText("WANCOMPASS   /   "+role.toUpperCase(Locale.US));
+        authorization="";body.removeAllViews();body.setGravity(Gravity.TOP);
+        label(body,"Home network controls",34,INK,0);
+        label(body,"Enter your "+role+" code. This view locks after 3 minutes of inactivity.",16,MUTE,0);
+        EditText code=add(body,new EditText(this),310,62,0);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        code.setSaveEnabled(false);code.setHint("Access code");code.setSingleLine();
+        code.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+        code.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        Runnable enter=()->{
+            if(code.length()==0)return;
+            authorization=basic(role,code.getText().toString());
+            code.setText("");((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(code.getWindowToken(),0);
+            refresh();
+        };
+        button(body,"Unlock",true,enter);
+        code.setOnEditorActionListener((v,id,event)->{if(id==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){enter.run();return true;}return false;});
+    }
+    @Override public void onUserInteraction(){handler.removeCallbacks(lock);handler.postDelayed(lock,180000);}
+    @Override protected void onPause(){super.onPause();closed=true;authorization="";handler.removeCallbacksAndMessages(null);
+        for(Dialog d:new ArrayList<>(dialogs))d.dismiss();finish();}
+    @Override protected void onDestroy(){worker.shutdownNow();handler.removeCallbacksAndMessages(null);super.onDestroy();}
+    private void api(String path,JSONObject payload,Result callback){
+        if(busy||closed||authorization.isEmpty())return;
+        handler.removeCallbacks(poll);busy=true;status.setText("Checking with the Pi…");final String auth=authorization;
+        final String endpoint=role.equals("owner")?path:payload==null?role:role+"/"+(path.equals("speedtest")?"pi":path);
+        worker.execute(()->{
+            JSONObject result=null;int code=0;HttpsURLConnection c=null;
+            try{
+                c=(HttpsURLConnection)new URL(base+"/api/"+endpoint).openConnection();c.setSSLSocketFactory(tls);
+                c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(5000);c.setReadTimeout(32000);
+                c.setRequestProperty("Authorization",auth);
+                if(payload!=null){
+                    c.setRequestProperty("Origin",base);c.setRequestProperty("X-WANCompass","wired");
+                    c.setRequestProperty("Content-Type","application/json");c.setRequestMethod("POST");c.setDoOutput(true);
+                    byte[] data=path.equals("wired")?new byte[0]:payload.toString().getBytes("UTF-8");
+                    c.setFixedLengthStreamingMode(data.length);
+                    try(OutputStream out=c.getOutputStream()){out.write(data);}
+                }
+                code=c.getResponseCode();if(code!=401)result=new JSONObject(read(code<400?c.getInputStream():c.getErrorStream()));
+            }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
+            final int http=code;final JSONObject response=result;
+            runOnUiThread(()->{
+                if(closed||isFinishing())return;busy=false;
+                if(http==401){status.setText("Check your access code.");if(role.equals("guest"))role="owner";login();return;}
+                if(response==null||http>=400){
+                    String msg=http==429?"Please wait before trying again.":payload==null?"Cannot refresh. Check Wi-Fi and the Pi.":"Result uncertain. Refresh before repeating this action.";
+                    if(response!=null)msg=response.optString("error",response.optString("reason",msg));
+                    status.setText("Refresh required");
+                    if(authorization.length()>0&&panel==null&&!role.equals("guest"))login();
+                    info("Could not finish",msg);return;
+                }
+                status.setText("Updated "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date()));
+                try{callback.show(response);}catch(Exception e){info("Incomplete response","Refresh the list before continuing.");}
+                if(!busy)handler.postDelayed(poll,page==2?10000:45000);
+            });
+        });
+    }
+    private void refresh(){
+        if(!dialogs.isEmpty()){handler.postDelayed(poll,10000);return;}
+        if(page==2){api("wired",null,this::speed);return;}
+        api("panel",null,d->{
+            panel=d;devices.clear();byId.clear();JSONArray list=d.getJSONArray("devices");
+            for(int i=0;i<list.length();i++){JSONObject item=list.getJSONObject(i);devices.add(item);byId.put(item.getString("mac"),item);}
+            if(mode.isEmpty())mode=d.optBoolean("capture")?"verified":"partial";
+            render();
+        });
+    }
+    private void tabs(){
+        body.removeAllViews();LinearLayout nav=add(body,row(),-1,-2,0);
+        if(!role.equals("owner")){
+            button(nav,"Home",false,this::finish);
+            button(nav,"Speed tests",true,this::refresh);
+            if(role.equals("guest"))button(nav,"Family sign in",false,()->signIn("family"));
+            button(nav,"Owner sign in",false,()->signIn("owner"));
+            return;
+        }
+        button(nav,"Home",page==4,()->{page=4;refresh();});
+        for(int i=0;i<4;i++){int n=i;button(nav,names[i],page==i,()->{
+            page=n;offset=0;query="";all=false;body.removeAllViews();refresh();});}
+    }
+    private void signIn(String next){handler.removeCallbacks(poll);role=next;login();}
+    private static String units(double n){
+        if(Double.isNaN(n))return "—";
+        return n>=1e9?String.format(Locale.US,"%.2f GB",n/1e9):String.format(Locale.US,"%.1f MB",n/1e6);
+    }
+    private static String when(long t){return t<=0?"Unknown":new SimpleDateFormat("d MMM yyyy, HH:mm",Locale.US).format(new Date(t*1000L));}
+    private JSONObject bucket(JSONObject d){JSONObject b=d.optJSONObject(mode);return b==null?null:b.optJSONObject(periods[period]);}
+    private long total(JSONObject d){JSONObject b=bucket(d);return b==null?-1:b.optLong("up")+b.optLong("down");}
+    private String routes(String s){return s.replace("WAN1","Primary").replace("WAN2","Secondary").replace("_ONLY"," only");}
+    private String flags(JSONObject d){
+        JSONArray a=d.optJSONArray("flags");ArrayList<String> list=new ArrayList<>();
+        if(a!=null)for(int i=0;i<a.length();i++)list.add(a.optString(i));
+        return android.text.TextUtils.join(" · ",list);
+    }
+
+    private void render(){
+        tabs();
+        if(page==4){
+            LinearLayout home=list();
+            int listed=0,review=0;long high=-1;String top="No sample";
+            for(JSONObject d:devices){
+                if(d.optBoolean("listed"))listed++;
+                if(!flags(d).isEmpty())review++;
+                JSONObject sample=d.optJSONObject(panel.optBoolean("capture")?"verified":"partial");
+                if(sample==null||!sample.has("day"))continue;
+                JSONObject day=sample.optJSONObject("day");long n=day.optLong("down")+day.optLong("up");
+                if(n>high){high=n;top=d.optString("title")+"   ·   "+units(n);}
+            }
+            label(home,"Your home network",32,INK,0);
+            LinearLayout health=line(home);
+            label(health,panel.optBoolean("fresh")?"Router responding":"Waiting for a current router list",23,TEAL,1);
+            label(health,listed+" listed   ·   "+devices.size()+" saved   ·   "+review+" to review",17,INK,0);
+            LinearLayout leader=line(home);label(leader,"Most traffic recorded today",17,MUTE,1);label(leader,top,22,INK,0);
+            label(home,panel.optBoolean("capture")?"Observed inspection intervals only":"Device totals are partial. Some traffic cannot be matched.",15,GOLD,0);
+            LinearLayout controls=line(home);label(controls,"Connection controls",17,INK,1);
+            for(int i=0;i<panel.optJSONArray("actions").length();i++){
+                JSONObject action=panel.optJSONArray("actions").optJSONObject(i);
+                if(action.optString("id").equals("prefer_wan1")||action.optString("id").equals("pause"))
+                    label(controls,(action.optString("id").equals("pause")?"Pause":"WAN preference")+(action.optBoolean("enabled")?" available":" locked"),15,action.optBoolean("enabled")?TEAL:GOLD,0);
+            }
+            button(home,"Return to shared home and lock",false,this::finish);
+            return;
+        }
+        if(page==1){groups();return;}
+        LinearLayout filters=add(body,row(),-1,-2,0);
+        String[] ranges={"Today","This month","This year"};
+        for(int i=0;i<3;i++){int id=i;button(filters,ranges[i],i==period,()->{period=id;offset=0;render();});}
+        button(filters,mode.equals("partial")?"Partial counters":"DPI intervals",false,()->{mode=mode.equals("partial")?"verified":"partial";offset=0;render();});
+        button(filters,all?"All records":"Router list",false,()->{all=!all;offset=0;render();});
+        button(filters,query.isEmpty()?"Find device":"Clear search",false,()->{
+            if(!query.isEmpty()){query="";offset=0;render();return;}
+            EditText field=new EditText(this);field.setHint("Name, address or group");
+            show(new AlertDialog.Builder(this).setTitle("Find across all records").setView(field).setNegativeButton("Cancel",null)
+                .setPositiveButton("Find",(d,w)->{query=field.getText().toString().trim().toLowerCase(Locale.ROOT);all=true;offset=0;render();}));
+        });
+        ArrayList<JSONObject> shown=new ArrayList<>();long measured=0;int reporting=0,listed=0;
+        for(JSONObject d:devices){
+            if(total(d)>=0){measured+=total(d);reporting++;}
+            if(d.optBoolean("listed"))listed++;
+            String text=d.optString("title")+" "+d.optString("ip")+" "+d.optString("mac")+" "+d.optString("group");
+            if(!text.toLowerCase(Locale.ROOT).contains(query))continue;
+            if(page==3&&flags(d).isEmpty())continue;
+            if(!all&&!d.optBoolean("listed")&&(page==3?flags(d).isEmpty():total(d)<0))continue;
+            shown.add(d);
+        }
+        Collections.sort(shown,(a,b)->{
+            if(page==3){
+                int review=Integer.compare(b.optString("review").equals("watch")?1:0,a.optString("review").equals("watch")?1:0);
+                if(review!=0)return review;
+                return Long.compare(b.optLong("first_seen"),a.optLong("first_seen"));
+            }
+            return Long.compare(total(b),total(a));
+        });
+        long wan=panel.optJSONObject("wan").optLong(periods[period]);
+        LinearLayout summary=line(body);
+        label(summary,page==3?shown.size()+" to review":listed+" listed  /  "+devices.size()+" saved",23,INK,1);
+        label(summary,page==3?"New addresses can be private Wi-Fi identities. Verify before acting.":
+            (reporting==0?"No samples":units(measured)+" across "+reporting+" devices")+"   ·   Internet links "+(wan>0?units(wan):"—"),15,TEAL,0);
+        label(body,!panel.optBoolean("fresh")?"Router list delayed. Check again before acting.":page==3?
+            "Review signals include new devices, unusual uploads and changed routes. They cannot diagnose malware.":
+            mode.equals("partial")?"Partial counts miss traffic. Rankings include past users with recorded data. Tap a row for details.":
+            "Only intervals with inspection and logging enabled. Missing observations are shown as a dash.",14,GOLD,0);
+        LinearLayout content=list();
+        if(offset>=shown.size())offset=0;
+        if(shown.isEmpty())label(content,"No matching records. Try All records or clear the search.",18,MUTE,0);
+        for(int i=offset;i<Math.min(offset+15,shown.size());i++){
+            JSONObject d=shown.get(i);LinearLayout r=line(content);JSONObject b=bucket(d);
+            label(r,""+(i+1),15,MUTE,0);
+            LinearLayout left=add(r,column(),0,-2,1);
+            label(left,d.optString("title"),17,INK,0);
+            label(left,d.optString("ip","")+"   ·   "+d.optString("mac")+"   ·   "+d.optString("review"),13,MUTE,0);
+            if(page==3)label(r,flags(d),14,GOLD,1);
+            else {
+                label(r,d.optString("pause","").isEmpty()?d.optString("group","")+"\n"+(d.optBoolean("listed")?"Listed":"Past record"):"Pause: "+d.optString("pause"),14,MUTE,.45f);
+                label(r,b==null?"No sample":"↓ "+units(b.optLong("down"))+"   ↑ "+units(b.optLong("up")),14,MUTE,.75f);
+                label(r,b==null?"—":units(total(d)),22,TEAL,.4f);
+            }
+            button(r,"Open",false,()->detail(d));r.setOnClickListener(v->{if(!busy)detail(d);});
+        }
+        LinearLayout nav=add(body,row(),-1,-2,0);
+        if(offset>0)button(nav,"Previous",false,()->{offset-=15;render();});
+        label(nav,shown.isEmpty()?"0 results":(offset+1)+" – "+Math.min(offset+15,shown.size())+" of "+shown.size()+"   ·   "+panel.optString("date"),14,MUTE,1);
+        if(offset+15<shown.size())button(nav,"Next",false,()->{offset+=15;render();});
+    }
+    private void detail(JSONObject item){
+        String mac=item.optString("mac");JSONObject b=bucket(item);
+        String observed=b==null?"No observation for this period":units(total(item))+" recorded over "+String.format(Locale.US,"%.1f",b.optDouble("seconds")/3600)+" hours\n"+b.optString("first")+" to "+b.optString("last");
+        String actual=item.optBoolean("np_rule_stale",true)?"Unconfirmed":routes(item.optString("np_rule_route","Unknown"));
+        String message=item.optString("ip","")+"    "+mac+"\nFirst seen "+when(item.optLong("first_seen"))+"   ·   Last listed "+when(item.optLong("last_seen"))+
+            "\n"+observed+"\nRouter rule "+actual+(item.optLong("route_expires_at")>0?" until "+when(item.optLong("route_expires_at")):"")+
+            (item.has("pause")?"\nPause "+item.optString("pause")+"   "+when(item.optLong("pause_until")):"")+
+            "\n"+flags(item);
+        String[] choices={"Sample current traffic","Change Internet connection or pause","Review ownership","Rename device"};
+        LinearLayout layout=column();TextView note=label(layout,message,15,MUTE,0);note.setPadding(dp(20),0,dp(20),0);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(item.optString("title")).setView(layout).setNegativeButton("Close",null).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialogs.add(dialog);dialog.setOnDismissListener(x->dialogs.remove(dialog));
+        for(int i=0;i<choices.length;i++){int index=i;button(layout,choices[i],false,()->{
+            dialog.dismiss();
+            if(index==0)traffic("mac="+mac);
+            if(index==1)actions(item,false);
+            if(index==2){
+                String[] values={"ours","guest","watch","unknown"};
+                show(new AlertDialog.Builder(this).setTitle("Ownership · "+item.optString("title"))
+                    .setItems(new String[]{"Ours","Guest","Keep under review","Reset to unknown"},(d,w)->
+                        api("review",json("mac",mac,"status",values[w]),r->refresh())));
+            }
+            if(index==3){
+                EditText field=new EditText(this);field.setText(item.optString("label",""));
+                show(new AlertDialog.Builder(this).setTitle("Name this device").setView(field).setNegativeButton("Cancel",null)
+                    .setPositiveButton("Save",(d,w)->api("devices/label",json("mac",mac,"label",field.getText().toString()),r->refresh())));
+            }
+        });}
+        dialog.show();
+    }
+    private void traffic(String id){
+        api("devices/traffic?"+id,null,d->{
+            JSONArray samples=d.getJSONArray("devices");StringBuilder msg=new StringBuilder();
+            for(int i=0;i<samples.length();i++){
+                JSONObject s=samples.getJSONObject(i),item=byId.get(s.optString("mac"));
+                msg.append(item==null?s.optString("mac"):item.optString("title")).append("\n");
+                msg.append(s.optBoolean("available")&&!s.optBoolean("stale")?"↓ "+s.optString("rx_mbps")+"   ↑ "+s.optString("tx_mbps")+" Mbps":s.optString("reason","Unavailable")).append("\n");
+            }
+            info("Router sample · may miss traffic",msg.length()>0?msg.toString():d.optString("reason","No sample"));
+        });
+    }
+    private void groups(){
+        LinearLayout top=line(body);label(top,"Device groups",24,INK,1);
+        button(top,"Create group",true,()->edit(null));
+        label(body,"A device can belong to one group. Changing membership turns off automatic routing for that group.",14,MUTE,0);
+        LinearLayout list=list();JSONArray groups=panel.optJSONArray("groups");
+        for(int i=0;i<groups.length();i++){
+            JSONObject g=groups.optJSONObject(i);LinearLayout r=line(list);
+            label(r,g.optString("name")+"   ·   "+g.optJSONArray("members").length()+" devices",19,INK,1);
+            button(r,"Edit members",false,()->edit(g));
+            button(r,"Traffic",false,()->traffic("group_id="+g.optInt("id")));
+            button(r,"Internet",false,()->actions(g,true));
+            button(r,"Ungroup",false,()->confirm("Remove "+g.optString("name")+"?","This removes the group. Individual router rules remain.","Ungroup",()->
+                api("device-groups/delete",json("id",g.optInt("id"),"expected",g),d->refresh())));
+        }
+    }
+    private void edit(JSONObject g){
+        String name=g==null?"":g.optString("name");
+        EditText field=new EditText(this);field.setText(name);field.setHint("Group name");
+        show(new AlertDialog.Builder(this).setTitle("Name the group").setView(field).setNegativeButton("Cancel",null)
+            .setPositiveButton("Choose members",(x,y)->{
+                ArrayList<JSONObject> choices=new ArrayList<>();
+                for(JSONObject d:devices)if(d.optString("group","").isEmpty()||d.optString("group").equals(name))choices.add(d);
+                Collections.sort(choices,(a,b)->Boolean.compare(b.optBoolean("listed"),a.optBoolean("listed")));
+                String[] labels=new String[choices.size()];boolean[] checked=new boolean[choices.size()];
+                for(int i=0;i<choices.size();i++){JSONObject d=choices.get(i);
+                    labels[i]=d.optString("title")+"   ·   "+d.optString("mac")+(d.optBoolean("listed")?"":"   ·   Past record");
+                    checked[i]=g!=null&&name.equals(d.optString("group"));
+                }
+                show(new AlertDialog.Builder(this).setTitle("Select members · other groups excluded")
+                    .setMultiChoiceItems(labels,checked,(dlg,i,on)->checked[i]=on).setNegativeButton("Cancel",null)
+                    .setPositiveButton("Review",(dlg,w)->{
+                        JSONArray selected=new JSONArray();StringBuilder summary=new StringBuilder();
+                        for(int i=0;i<checked.length;i++)if(checked[i]){
+                            selected.put(choices.get(i).optString("mac"));summary.append(labels[i]).append("\n");
+                        }
+                        JSONObject body=json("name",field.getText().toString(),"members",selected,"expected",g,"id",g==null?null:g.optInt("id"));
+                        confirm("Save "+field.getText()+" with "+selected.length()+" members?",summary+"\nMembership changes turn off automatic group routing.","Save group",
+                            ()->api("device-groups/save",body,d->refresh()));
+                    }));
+            }));
+    }
+
+    private void actions(JSONObject target,boolean group){
+        JSONArray catalog=panel.optJSONArray("actions");String[] labels=new String[catalog.length()+1];
+        for(int i=0;i<catalog.length();i++){
+            JSONObject entry=catalog.optJSONObject(i);
+            labels[i]=entry.optString("label").replace("WAN 1","Primary").replace("WAN 2","Secondary")+(entry.optBoolean("enabled")?"":"   ·   Locked");
+        }
+        labels[catalog.length()]="Traffic priority   ·   Unavailable";
+        show(new AlertDialog.Builder(this).setTitle(group?target.optString("name"):target.optString("title"))
+            .setItems(labels,(dlg,i)->{
+                if(i==catalog.length()){info("Traffic priority","The router's priority rules have not been validated. Choosing a connection does not reserve bandwidth.");return;}
+                JSONObject a=catalog.optJSONObject(i);String id=a.optString("id");
+                if(!a.optBoolean("enabled")){info("Control locked",a.optString("reason")+
+                    (id.equals("pause")||id.equals("resume")?"\nIPv4 blocking and recovery need a verified trial on this firmware.":""));return;}
+                if(id.equals("resume")||id.equals("auto")){preview(target,group,id,0);return;}
+                boolean pause=id.equals("pause");
+                int[] durations=pause?new int[]{900,3600,21600,0}:new int[]{3600,21600,86400,604800,0};
+                String[] times=pause?new String[]{"15 minutes","1 hour","6 hours","Until resumed"}:
+                    new String[]{"1 hour","6 hours","24 hours","7 days","Until changed"};
+                show(new AlertDialog.Builder(this).setTitle(labels[i]+" · duration").setItems(times,(d,w)->preview(target,group,id,durations[w])));
+            }));
+    }
+    private void preview(JSONObject target,boolean group,String id,int seconds){
+        JSONObject body=json("action",id,"duration_seconds",seconds,"macs",group?null:new JSONArray().put(target.optString("mac")),
+            "group_id",group?target.optInt("id"):null);
+        api("actions/preview",body,d->{
+            JSONArray members=d.getJSONArray("members");StringBuilder msg=new StringBuilder(routes(d.getString("effect")));
+            msg.append("\n\n").append(d.optInt("reservation_count")).append(" new address reservations. Reservations may remain after expiry.\n");
+            for(int i=0;i<members.length();i++){
+                JSONObject item=members.getJSONObject(i);
+                msg.append("\n").append(item.optString("name")).append("  ").append(item.optString("ip")).append("\n")
+                   .append(item.optString("mac")).append("  ·  ").append(routes(item.optString("current"))).append(item.optBoolean("reservation_needed")?"  + reservation":"");
+            }
+            confirm("Review "+members.length()+" devices",msg.toString(),"Confirm router change",()->
+                api("actions/apply",json("token",d.optString("token"),"confirmed",true),r->{
+                    refresh();info("Router response",r.optBoolean("applied")?"Rule change verified. Existing connections may take time to move.":"Check the saved rule before proceeding.");
+                }));
+        });
+    }
+    private String explanation(String state){
+        switch(state){
+            case "no_route":return "PC could not reach this connection";
+            case "budget":return "Daily data limit reached";
+            case "no_ethernet":return "Check the PC cable";
+            case "measuring":return "Testing now";
+            case "done":return "Test completed";
+            case "unverified":return "Connection could not be verified";
+            case "busy":return "Waiting for a quieter connection";
+            case "failed":return "Test failed";
+            default:return state.replace('_',' ');
+        }
+    }
+    private String speeds(JSONObject t){
+        if(t.isNull("down_mbps")||t.isNull("up_mbps"))return "Incomplete result";
+        return String.format(Locale.US,"%.1f / %.1f Mbps",t.optDouble("down_mbps"),t.optDouble("up_mbps"));
+    }
+    private void speed(JSONObject d)throws Exception{
+        tabs();JSONObject agent=d.getJSONObject("agent");boolean online=agent.optBoolean("connected");
+        LinearLayout top=line(body);
+        label(top,!online?"Wired PC offline":agent.optBoolean("queued")?"Test queued":"Wired PC · "+explanation(agent.optString("state")),23,online?TEAL:GOLD,1);
+        if(!role.equals("guest")&&online&&agent.optBoolean("ethernet_ok")&&!agent.optBoolean("queued")&&!"measuring".equals(agent.optString("state")))
+            button(top,"Test wired speed",true,()->confirm("Test both connections?","The PC tries each reachable path. This can use up to 1.28 GB of test data and briefly slow the network.","Start test",
+                ()->api("wired",json(),r->{refresh();info("Speed test",r.optString("message"));})));
+        if(!d.optBoolean("pi_running"))button(top,"Run Pi check",false,()->confirm("Run a Pi speed check?","The Pi tests reachable connections with real traffic. Its Ethernet port limits the measured speed.","Run check",
+            ()->api("speedtest",json(),r->{refresh();info("Pi check",r.optBoolean("started")?"Started. Results refresh here.":r.optString("reason"));})));
+        label(body,"Latest speed   ·   download / upload   ·   Pi and Vivo work with the PC off",15,MUTE,0);
+        if(!role.equals("owner"))label(body,"Shared Pi checks use about 70 MB. One per hour, up to three in 24 hours.",14,GOLD,0);
+        LinearLayout content=list();JSONArray paths=d.getJSONArray("paths"),tests=d.getJSONArray("tests");
+        JSONObject phone=d.optJSONObject("phone");
+        if(phone!=null){
+            LinearLayout wifi=line(content),title=add(wifi,column(),0,-2,1);
+            JSONObject sample=phone.optJSONObject("sample");
+            label(title,sample==null?"Vivo Wi-Fi":String.format(Locale.US,"Vivo Wi-Fi   %.1f / %.1f Mbps",sample.optDouble("down"),sample.optDouble("up")),22,INK,0);
+            label(title,(sample==null?"No test yet":when(sample.optLong("at")))+"   ·   Wi-Fi only, provider unknown",14,MUTE,0);
+            if(phone.optBoolean("running"))label(wifi,"Testing…",16,TEAL,0);
+            else button(wifi,"Test Vivo Wi-Fi",true,()->confirm("Check speed near the Vivo?","Uses about 36 MB. Leave the phone on home Wi-Fi. Allow a minute between runs, up to 24 a day.","Run Wi-Fi test",
+                ()->api("wifi",json(),r->{refresh();info("Vivo Wi-Fi",String.format(Locale.US,"%.1f Mbps down   ·   %.1f Mbps up",r.optDouble("down"),r.optDouble("up")));})));
+        }
+        for(int i=0;i<paths.length();i++){
+            JSONObject path=paths.getJSONObject(i);String wan=path.getString("name");
+            LinearLayout r=line(content),left=add(r,column(),0,-2,1);
+            label(left,routes(wan),26,INK,0);
+            label(left,path.optString("reason"),14,MUTE,0);
+            JSONObject outcomes=agent.optJSONObject("outcomes");
+            if(online&&outcomes!=null)label(left,explanation(outcomes.optString(wan,"Waiting")),15,GOLD,0);
+            LinearLayout right=add(r,column(),0,-2,1);JSONObject best=null;
+            for(int j=0;j<tests.length();j++){
+                JSONObject t=tests.getJSONObject(j);
+                if(wan.equals(t.optString("wan"))&&(best==null||best.optLong("ts")<t.optLong("ts")))best=t;
+            }
+            JSONObject pi=path.optJSONObject("pi_test");
+            boolean recentPi=pi!=null&&(best==null||pi.optLong("ts")>best.optLong("ts"));
+            JSONObject latest=recentPi?pi:best,other=recentPi?best:pi;
+            if(latest!=null){
+                label(right,speeds(latest),25,TEAL,0);
+                label(right,(recentPi?"Pi · limited by hardware":"Wired PC")+"   ·   "+when(latest.optLong("ts"))+(d.optLong("now")-latest.optLong("ts")>86400?"   ·   Historical":""),14,MUTE,0);
+            }else label(right,"No successful test",16,GOLD,0);
+            if(other!=null)label(right,(recentPi?"Previous PC  ":"Previous Pi  ")+speeds(other)+"   ·   "+when(other.optLong("ts")),14,MUTE,0);
+            if(path.optLong("pi_failed_at")>0)label(left,"Pi check failed   ·   "+when(path.optLong("pi_failed_at")),14,GOLD,0);
+        }
+    }
+}

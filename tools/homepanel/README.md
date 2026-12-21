@@ -3,7 +3,9 @@
 This optional display runs independently of the Windows speed-test runner.
 The Pi forwards a fixed set of numeric monitoring metrics to an authenticated
 HTTPS API on the Android/Termux server. The native tablet app reads that API.
-Node-RED keeps its own service and authentication. No router rules are changed.
+Node-RED keeps its own service and authentication. An optional second HTTPS
+connection goes directly to the Pi for the [tablet controls](../../docs/TABLET_JOURNEYS.md).
+Installing the panel does not modify router rules.
 
 The native app requires Android 7.1/API 25, uses no WebView or third-party Android
 runtime, and requests only Internet, network-state and boot permissions. It can
@@ -34,7 +36,7 @@ Keep all device addresses, credentials, inventories, certificates, signing keys
 and build output outside the repository. Use owner-controlled private directories
 and restrictive permissions. Do not commit a preconfigured APK.
 
-1. On the Termux server, install `server.js` in a private application directory.
+1. On the Termux server, install `server.js` and `wifi.js` in a private application directory.
    Configure a TLS certificate/key with a matching hostname/IP SAN, two different
    random tokens (at least 32 characters), and a private state directory.
 2. Supervise it as a separate runit service, for example `vivo-homepanel`, with
@@ -81,6 +83,36 @@ forward the API through the router, or expose old Android network debugging.
 Keep the fallback launcher, keyboard, Settings, providers, permission/installer
 services, Wi-Fi/Bluetooth stack and security/update infrastructure intact.
 
+## Optional controls
+
+The separate LAN listener is off until `/etc/netpulse/tablet/settings.json` exists.
+Use a service-readable, owner-managed file and keep the listener LAN-only.
+Set `bind`, `port`, `cert`, `key`, an explicit `clients` list of allowed LAN
+addresses, and `auth` pointing to a separate dashboard-format password hash
+file for username `owner`. The optional `roles` object maps `guest` and
+`family` to independent hash files using those usernames. Use a long random
+guest secret. Keep the family and owner codes off the tablet.
+
+Provision app-private `controller.url` (HTTPS origin without a trailing slash),
+`controller.crt` (the corresponding public certificate) and `guest.key` under
+the same ownership and permissions as the app's status configuration. Keep
+the certificate SAN and allowlist current. Disable Android network debugging
+when administration is complete, especially on old ROMs without ADB authentication.
+
+For optional Wi-Fi tests, give the phone server a separate random `speedToken`
+of at least 32 characters. Under `phone` in the Pi's tablet configuration set
+`host`, `port`, `certificate` (path to the phone's public certificate) and
+`token` (the same speed-only secret). Restart the panel service and monitor.
+The dedicated endpoint accepts only an authenticated empty POST and tests a
+fixed destination using the phone Wi-Fi address. It needs no root access.
+See [Cloudflare's speed testing project](https://github.com/cloudflare/speedtest)
+for the measurement endpoints. Public test traffic discloses the egress IP
+to the provider. The bounded samples are independent of its full browser test.
+
+To disable commands, remove the optional listener configuration from its
+active path and restart the monitor. Remove the phone's speed token and
+restart its panel service. Existing status collection can continue.
+
 ## Validation and rollback
 
 ```powershell
@@ -113,7 +145,7 @@ Do not stop or alter the network monitor, Telegram, metrics exporter or Node-RED
 
 ## Current limits
 
-The tablet is a status display; smart-device control requires a real Home
+Smart-device control requires a real Home
 Assistant integration and owner account authorization. Daily Vivo Wi-Fi speed
 sampling is not enabled by this feature. `phone-speed.json` is an optional,
 validated input with `source: "vivo_wifi"`, Unix `at`, `down` and `up`; its WAN is

@@ -530,7 +530,7 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
             if not self._authorized():
                 return
             url = urlparse(self.path)
-            if url.path == "/api/wired":
+            if url.path in ("/api/wired", "/api/wifi"):
                 origin = self.headers.get("Origin")
                 if (not origin or urlparse(origin).netloc != self.headers.get("Host")
                         or urlparse(origin).scheme not in ("http", "https")
@@ -541,6 +541,12 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
                 bridge = board.get_extra("wired")
                 if bridge is None:
                     self._json({"error": "Wired monitoring is not configured"}, 503)
+                elif url.path == "/api/wifi":
+                    phone = board.get_extra("phone_wifi")
+                    if phone:
+                        self._json(*phone.request(bridge.data()))
+                    else:
+                        self._json({"error": "Vivo tests are not configured."}, 503)
                 else:
                     self._json(*bridge.request())
                 return
@@ -941,6 +947,8 @@ def start(host: str, port: int, board: StatusBoard, db_path: str,
         raise RuntimeError("dashboard auth is required when listening beyond loopback; run tools/web_setup.py")
     from netpulse.web import wired
     wired.attach(board, db_path)
+    from netpulse.web import tablet
+    tablet.attach(board, db_path)
     server = ThreadingHTTPServer((host, port), make_handler(board, db_path, auth_file))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="web", daemon=True).start()

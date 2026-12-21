@@ -69,6 +69,9 @@ function start(configPath) {
  if(!config.readToken || config.readToken.length<32 || !config.writeToken || config.writeToken.length<32 ||
     equal(config.readToken,config.writeToken)) throw Error('Separate strong panel credentials required');
  fs.mkdirSync(config.stateDir,{recursive:true,mode:0o700});
+ const wifi=typeof config.speedToken==='string'&&config.speedToken.length>=32&&
+  !equal(config.readToken,config.speedToken)&&!equal(config.writeToken,config.speedToken)?
+  require('./wifi').runner(config.stateDir):null;
  const file=path.join(config.stateDir,'latest.json');
  let state={}, automation={online:false,checkedAt:null}, phoneSpeed=null;
  try{state=JSON.parse(fs.readFileSync(file));}catch{}
@@ -91,6 +94,12 @@ function start(configPath) {
  }
  const server=https.createServer({cert:fs.readFileSync(config.cert),key:fs.readFileSync(config.key),minVersion:'TLSv1.2'},(req,res)=>{
   const url=req.url;
+  if(wifi&&url==='/v1/wifi'){
+   if(req.method!=='POST'||req.headers['content-length']!=='0')return json(res,400,{error:'Empty POST required'});
+   if(!equal(req.headers.authorization,'Bearer '+config.speedToken))return json(res,401,{error:'Unauthorized'});
+   wifi(req.socket.localAddress).then(([status,data])=>json(res,status,data));
+   return;
+  }
   if(url!=='/v1/status'&&url!=='/v1/metrics')return json(res,404,{error:'Not found'});
   const expected=req.method==='GET'&&url==='/v1/status'?config.readToken:
    req.method==='POST'&&url==='/v1/metrics'?config.writeToken:null;

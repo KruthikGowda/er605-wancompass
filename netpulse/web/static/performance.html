@@ -89,6 +89,8 @@ td,td:first-child,td:nth-child(2){border:0;padding:0;text-align:left}td:before{c
 <div class="actions"><select id="hours" aria-label="Graph range"><option value="1">Last hour</option><option value="6">6 hours</option><option value="24">24 hours</option></select>
 <button id="run" disabled>Test wired speed ↗</button></div></section>
 <p role="status" id="notice"></p>
+<section id="phoneRow" class="row" hidden><div><div class="kicker">Vivo Wi-Fi · provider unknown</div><p id="phoneSample"></p></div>
+<button id="phoneTest">Test Vivo Wi-Fi</button></section>
 <section id="paths" class="grid" aria-label="WAN measurements"></section>
 <section id="ethernet" class="panel" aria-label="Ethernet connections" hidden></section>
 <div class="tools">
@@ -204,6 +206,7 @@ function showLinks(d,stale){
   selectSlot(d.history);
  }
 }
+let wifiBusy=false;
 function draw(){
  if(!data)return;
  const a=data.agent,paths=data.paths,good=paths.filter(p=>p.web_total&&p.web_passes===p.web_total).length,stale=Math.abs(Date.now()/1000-data.now)>100;
@@ -211,6 +214,13 @@ function draw(){
  $('headline').textContent=stale?'Monitoring is stale':paths.length!==2?'Waiting for both paths':good===2?'Both paths are online':good===1?'One path needs attention':'Check both connections';
  $('summary').textContent=data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':data.cloud?.active?'The Pi tracks Internet health and traffic and sends measurements to Grafana Cloud around the clock. Wired PC tests run when the desktop is available.':'The Pi tracks Internet health and traffic around the clock. Grafana history and wired PC tests require the desktop monitor to be running.';
  $('updated').textContent='Sampled '+when(data.now);
+ $('phoneRow').hidden=!data.phone;
+ if(data.phone){
+  const sample=data.phone.sample;
+  $('phoneSample').textContent=sample?'↓ '+fmt(sample.down)+' / ↑ '+fmt(sample.up)+' Mbps · '+when(sample.at):'No Wi-Fi check yet';
+  $('phoneTest').disabled=wifiBusy||stale||data.phone.running||data.pi_running||a.queued||(a.connected&&a.state==='measuring');
+  $('phoneTest').textContent=wifiBusy||data.phone.running?'Testing Wi-Fi…':'Test Vivo Wi-Fi';
+ }
  $('home').hidden=!!data.desktop;
  showLinks(data.ethernet,stale);
  if(location.hash==='#ethernet'&&!window.landed&&data.ethernet){window.landed=true;$('ethernet').scrollIntoView()}
@@ -230,14 +240,17 @@ function draw(){
   $('chartScope').textContent=cloud.active?'The Pi sends measurements directly to Grafana Cloud, even with the PC off.':'Cloud dashboard prepared. Data uploads are waiting for connection activation.';
  }
  $('paths').innerHTML=paths.map(p=>{
-  const r=data.tests.filter(x=>x.wan===p.name).sort((a,b)=>b.ts-a.ts)[0];
+  const pc=data.tests.filter(x=>x.wan===p.name).sort((a,b)=>b.ts-a.ts)[0];
+  const pi=p.pi_test&&p.pi_test.ts>(pc?.ts||0);
+  const r=pi?p.pi_test:pc;
   const ok=!stale&&p.web_total&&p.web_passes===p.web_total;
-  const ratio=r&&p.plan>0?100*r.down_mbps/p.plan:null;
+  const ratio=!pi&&r&&p.plan>0?100*r.down_mbps/p.plan:null;
   return '<article><div class="row"><h2>'+esc(p.label)+(p.name!==p.label?' · '+esc(p.name):'')+'</h2><span class="pill '+(ok?'':stale||!p.web_total?'unknown':'bad')+'">'+(stale?'Stale':p.web_total?p.web_passes+' / '+p.web_total+' web checks':'Awaiting data')+'</span></div>'+
-  '<p class="reason">'+esc(stale?'Last known data only':p.reason)+'</p><div class="kicker">Last wired PC test · Mbps</div><div class="speeds"><div><strong><b>↓</b> '+fmt(r?.down_mbps)+'</strong></div><div><strong><b>↑</b> '+fmt(r?.up_mbps)+'</strong></div></div>'+
-  '<div class="mute">'+(r?esc(when(r.ts,r.date_only))+' · '+(r.trigger==='wired_pc'?'Cloudflare':'Ookla')+(data.now-r.ts>86400?' · Historical':''):'No verified measurement')+'</div>'+
+  '<p class="reason">'+esc(stale?'Last known data only':p.reason)+'</p><div class="kicker">Latest '+(pi?'Pi check · hardware limited':'wired PC test')+' · Mbps</div><div class="speeds"><div><strong><b>↓</b> '+fmt(r?.down_mbps)+'</strong></div><div><strong><b>↑</b> '+fmt(r?.up_mbps)+'</strong></div></div>'+
+  '<div class="mute">'+(r?esc(when(r.ts,r.date_only))+' · '+(r.trigger==='wired_pc_ookla'?'Ookla':'Cloudflare')+(data.now-r.ts>86400?' · Historical':''):'No successful measurement')+'</div>'+
   (ratio===null?'':'<div class="tick"><div class="track"><div class="fill" style="width:'+Math.min(ratio,100)+'%"></div></div>'+Math.round(ratio)+'% of '+Number(p.plan)+' Mbps plan</div>')+
-  (p.pi_test&&p.pi_test.ts>(r?.ts||0)?'<div class="pi-test">Pi diagnostic · '+esc(when(p.pi_test.ts))+' · ↓ '+fmt(p.pi_test.down_mbps)+' / ↑ '+fmt(p.pi_test.up_mbps)+' Mbps · Pi limited</div>':'')+
+  (pi&&pc?'<div class="pi-test">Previous wired PC · '+esc(when(pc.ts))+' · ↓ '+fmt(pc.down_mbps)+' / ↑ '+fmt(pc.up_mbps)+' Mbps</div>':'')+
+  (p.pi_failed_at?'<div class="pi-test">Pi check failed · '+esc(when(p.pi_failed_at))+'</div>':'')+
   (data.isolated?'':'<div class="row physical" style="margin-top:14px"><span class="kicker">Current traffic</span><strong>↓ '+fmt(stale?null:p.down_mbps)+' · ↑ '+fmt(stale?null:p.up_mbps)+' Mbps</strong></div>')+
   '<div class="chart"></div><div class="legend">'+(data.isolated?'<span class="key" style="--swatch:var(--sea)">Ping loss · %</span>':'<span class="key" style="--swatch:var(--sea)">Down '+fmt(stale?null:p.down_mbps,' Mbps')+'</span><span class="key" style="--swatch:var(--sky)">Up '+fmt(stale?null:p.up_mbps,' Mbps')+'</span>')+'</div>'+
   '<div class="stats">'+[['Latency',fmt(p.rtt_ms,' ms')],['Loss',fmt(p.loss_pct,'%')],['Jitter',fmt(p.jitter_ms,' ms')]].map(v=>'<div><small>'+v[0]+'</small><strong>'+v[1]+'</strong></div>').join('')+'</div>'+
@@ -259,6 +272,15 @@ async function refresh(){
  }catch{ $('notice').textContent='Feed unavailable. Retained values may be stale.';$('notice').dataset.error='1';$('run').disabled=true;$('headline').textContent='Waiting for the monitor'; }
  finally{busy=false}
 }
+$('phoneTest').onclick=async()=>{
+ if(wifiBusy||!confirm('Run a 36 MB Wi-Fi check on the Vivo? Allow one minute between checks, up to 24 per day.'))return;
+ wifiBusy=true;$('phoneTest').disabled=true;$('phoneTest').textContent='Testing Wi-Fi…';
+ try{
+  const r=await fetch('/api/wifi',{method:'POST',headers:{'X-WANCompass':'wired'}});
+  const j=await r.json();$('notice').textContent=r.ok?'Vivo Wi-Fi check complete.':j.error;
+ }catch{$('notice').textContent='Could not confirm the Wi-Fi check. Refresh to check the result.'}
+ finally{wifiBusy=false;await refresh()}
+};
 $('run').onclick=async()=>{
  $('run').disabled=true;
  try{

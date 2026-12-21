@@ -28,6 +28,26 @@ test('renewal dates use India calendar days and reject impossible dates',()=>{
  assert.equal(renewalInfo({WAN1:{renewalDate:'2026-02-30'}},now)[0].date,null);
  assert.equal(renewalInfo({},now)[1].date,null);
 });
+test('Vivo binds Wi-Fi, reserves budget and preserves the last good sample',async()=>{
+ const {address,runner}=require('./wifi');
+ const local='192.0.2.5',row={address:local,family:'IPv4'};
+ assert.throws(()=>address(local,{rmnet0:[row]}));
+ assert.equal(address(local,{wlan0:[row]}),local);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wifi-test-'));
+ try{
+  let now=100;
+  const check=runner(dir,async()=>({at:now}),()=>now);
+  const first=check(local);assert.equal((await check(local))[0],409);
+  assert.equal((await first)[0],200);
+  assert.equal((await check(local))[0],429);
+  for(let n=1;n<24;n++){now+=61;assert.equal((await check(local))[0],200);}
+  const last=now;now+=61;assert.equal((await check(local))[0],429);
+  const fail=runner(dir,async()=>{throw Error();},()=>now);
+  assert.equal((await fail(local))[0],429);
+  now+=86401;assert.equal((await fail(local))[0],503);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'phone-speed.json'))).at,last);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('HTTPS validates certificates and isolates read/write credentials',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'homepanel-test-'));
  const openssl=process.env.OPENSSL_BIN||'openssl';
@@ -35,7 +55,7 @@ test('HTTPS validates certificates and isolates read/write credentials',async()=
  execFileSync(openssl,['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
   '-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'});
  const config={cert,key,stateDir:path.join(dir,'state'),automationCredentials:path.join(dir,'missing.json'),
-  port:0,bind:'127.0.0.1',readToken:'r'.repeat(48),writeToken:'w'.repeat(48)};
+  port:0,bind:'127.0.0.1',readToken:'r'.repeat(48),writeToken:'w'.repeat(48),speedToken:'s'.repeat(48)};
  const file=path.join(dir,'config.json');fs.writeFileSync(file,JSON.stringify(config));const server=start(file);
  await once(server,'listening');const port=server.address().port;
  function request(method,url,token,body,trust=true){return new Promise((resolve,reject)=>{
@@ -49,6 +69,9 @@ test('HTTPS validates certificates and isolates read/write credentials',async()=
   assert.equal((await request('GET','/v1/status','bad')).code,401);
   assert.equal((await request('POST','/v1/metrics',config.readToken,{metrics:[]})).code,401);
   assert.equal((await request('GET','/v1/status',config.writeToken)).code,401);
+  assert.equal((await request('POST','/v1/wifi',config.readToken)).code,401);
+  assert.equal((await request('POST','/v1/wifi',config.writeToken)).code,401);
+  assert.equal((await request('GET','/v1/status',config.speedToken)).code,401);
   const now=Date.now()/1000;
   assert.equal((await request('POST','/v1/metrics',config.writeToken,{metrics:[
    sample('wc_monitor_export_ok',1),sample('wc_agent_seen_seconds',now),sample('wc_rate_down_mbps',77,'WAN1')]})).code,200);

@@ -52,6 +52,8 @@ public final class MainActivity extends Activity {
     private final Handler handler=new Handler();
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private JSONObject data=new JSONObject();
+    private volatile long speedPoll;
+    private final JSONObject[] latest=new JSONObject[2];
     private String server="", token="";
     private SSLContext tls;
     private boolean foreground=false, fetching=false, connected=false, dimmed=false;
@@ -111,11 +113,14 @@ public final class MainActivity extends Activity {
         time.addView(clock);time.addView(date);header.addView(time,lp(180,60));
         TextView menu=text("\u22ee",30,MUTED,false);menu.setGravity(Gravity.CENTER);menu.setContentDescription("Dashboard settings");
         menu.setOnClickListener(v->menu());header.addView(menu,lp(50,56));root.addView(header,lp(-1,72));
-        nav=row();String[] names={"Home","Internet","Services"};
+        nav=row();String[] names={"Home","Internet","Services","Devices","Groups","Speed tests","Review"};
         for(int i=0;i<names.length;i++){
             final int page=i;TextView tab=text(names[i],15,MUTED,false);tab.setGravity(Gravity.CENTER);
-            tab.setPadding(dp(14),0,dp(14),0);tab.setOnClickListener(v->selectPage(page));tab.setFocusable(true);tabs.add(tab);
-            nav.addView(tab,lp(128,45));
+            tab.setPadding(dp(6),0,dp(6),0);tab.setOnClickListener(v->{
+                if(page<3)selectPage(page);
+                else startActivity(new Intent(this,Controls.class).putExtra("page",page-3));
+            });tab.setFocusable(true);tabs.add(tab);
+            nav.addView(tab,lp(113,45));
         }
         source=text("Connecting",12,MUTED,false);source.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         nav.addView(source,new LinearLayout.LayoutParams(0,dp(45),1));root.addView(nav,lp(-1,50));
@@ -183,8 +188,14 @@ public final class MainActivity extends Activity {
             quality.setText(detailed?"Response "+fmt(number(wan,"rtt"))+" ms  \u00b7  Missed replies "+fmt(number(wan,"loss"))+"%":"Low usage is normal when nobody is downloading.");
             daily.setText("Used today  \u2193 "+bytes(number(wan,"dailyDown"))+"   \u2191 "+bytes(number(wan,"dailyUp")));
             JSONObject test=wan.optJSONObject("wired");
-            boolean recent=finite(number(test,"at"))&&System.currentTimeMillis()/1000.0-number(test,"at")<=86400;
-            wired.setText(finite(number(test,"down"))?(recent?"Speed test: ":"Old speed test: ")+"\u2193 "+fmt(number(test,"down"))+"  \u2191 "+fmt(number(test,"up"))+" Mbps\nWired PC \u00b7 "+ago(number(test,"at")):"Maximum speed: no speed test recorded");
+            JSONObject check=latest[index],pi=check==null?null:check.optJSONObject("pi_test");
+            boolean usePi=pi!=null&&pi.optLong("ts")>(test==null?0:test.optLong("at"));
+            double stamp=usePi?number(pi,"ts"):number(test,"at");
+            double age=System.currentTimeMillis()/1000.0-stamp;
+            String title=age>=0&&age<=86400?"Latest test":"Past test";
+            String origin=usePi?"Pi · hardware limited":"Wired PC";
+            if(check!=null&&check.optLong("pi_failed_at")>0&&(!finite(stamp)||check.optLong("pi_failed_at")>stamp))title="Pi failed · previous";
+            wired.setText(finite(stamp)&&stamp>0?title+"   ↓ "+fmt(usePi?number(pi,"down_mbps"):number(test,"down"))+"   ↑ "+fmt(usePi?number(pi,"up_mbps"):number(test,"up"))+" Mbps\n"+origin+" · "+ago(stamp):"Open Speed tests to check this connection");
             graph.invalidate();
         }
     }
@@ -251,7 +262,7 @@ public final class MainActivity extends Activity {
         int level=battery==null?-1:battery.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);boolean charging=battery!=null&&battery.getIntExtra(BatteryManager.EXTRA_PLUGGED,0)!=0;
         if(charging)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        tablet.setText((level<0?"\u2014":level+"%")+" battery  \u00b7  "+(charging?"Charging":"Plug in for always-on display")+"\n"+(memory.availMem/1048576)+" MiB free memory\nDims automatically at night");
+        tablet.setText((level<0?"\u2014":level+"%")+" battery  \u00b7  "+(charging?"Charging":"Plug in for always-on display")+"\n"+(memory.availMem/1048576)+" MiB free memory\nOwner controls lock after 3 min");
         tick();
     }
     private void tick(){
@@ -260,6 +271,31 @@ public final class MainActivity extends Activity {
         boolean night=hour>=23||hour<7;WindowManager.LayoutParams p=getWindow().getAttributes();p.screenBrightness=dimmed?.06f:night?.15f:.7f;getWindow().setAttributes(p);
     }
     private final Runnable loop=new Runnable(){public void run(){if(!foreground)return;tick();fetch();handler.postDelayed(this,10000);}};
+    private void refreshSpeed(){
+        if(android.os.SystemClock.elapsedRealtime()<speedPoll)return;
+        speedPoll=android.os.SystemClock.elapsedRealtime()+45000;
+        try{
+            HttpsURLConnection c=(HttpsURLConnection)new URL(Controls.controllerUrl(this)+"/api/guest").openConnection();
+            c.setSSLSocketFactory(Controls.controllerTls(this));c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(2500);c.setReadTimeout(5000);
+            c.setRequestProperty("Authorization",Controls.guestAuth(this));
+            try{
+                if(c.getResponseCode()!=200)return;
+                JSONArray paths=new JSONObject(read(c.getInputStream(),262144)).getJSONArray("paths");
+                runOnUiThread(()->{
+                    for(int i=0;i<paths.length();i++){
+                        JSONObject item=paths.optJSONObject(i);if(item==null)continue;
+                        String name=item.optString("name");
+                        if(name.equals("WAN1")||name.equals("WAN2")){
+                            int n=name.equals("WAN1")?0:1;latest[n]=item;
+                            prefs.edit().putString("lastCheck"+n,item.toString()).apply();
+                        }
+                    }
+                    if(foreground)render();
+                });
+            }finally{c.disconnect();}
+        }catch(Exception ignored){} // Retain the last dated check if the Pi cannot be contacted.
+    }
     private void fetch(){
         if(fetching||server.length()==0)return;fetching=true;
         executor.execute(()->{
@@ -273,6 +309,7 @@ public final class MainActivity extends Activity {
             }catch(Exception e){error=e.getClass().getSimpleName();}
             final JSONObject result=next;
             runOnUiThread(()->{fetching=false;connected=result!=null;if(result!=null){data=result;receivedAt=System.currentTimeMillis();prefs.edit().putString("cache",data.toString()).putLong("receivedAt",receivedAt).apply();}render();});
+            refreshSpeed();
         });
     }
     private void menu(){new AlertDialog.Builder(this).setTitle("Display settings").setItems(new String[]{"Refresh now","Toggle dim display","Set renewal dates","Android settings","Home app settings"},(dialog,which)->{
@@ -292,7 +329,11 @@ public final class MainActivity extends Activity {
         }catch(Exception ignored){return -1;}
     }
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);}
-    @Override protected void onResume(){super.onResume();foreground=true;handler.removeCallbacks(loop);handler.post(loop);immersive();}
+    @Override protected void onResume(){
+        super.onResume();foreground=true;speedPoll=0;
+        for(int i=0;i<2;i++)if(latest[i]==null)try{latest[i]=new JSONObject(prefs.getString("lastCheck"+i,"{}"));}catch(Exception ignored){}
+        handler.removeCallbacks(loop);handler.post(loop);immersive();
+    }
     @Override protected void onPause(){super.onPause();foreground=false;handler.removeCallbacks(loop);}
     @Override protected void onDestroy(){foreground=false;handler.removeCallbacksAndMessages(null);executor.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){menu();}

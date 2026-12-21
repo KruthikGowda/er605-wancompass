@@ -108,8 +108,12 @@ class Bridge:
                    for r in tests
                    if r["trigger"] in ("wired_pc", "wired_pc_ookla") and not r["error"]]
         for item in paths:
-            latest = next((r for r in reversed(tests) if r["wan"] == item["name"] and
-                           r["trigger"]=="pi_diagnostic" and not r["error"]), None)
+            diagnostics = [r for r in reversed(tests) if r["wan"] == item["name"]
+                           and r["trigger"] in ("manual", "scheduled", "pi_diagnostic")
+                           and r["ts"] <= now + 5]
+            latest = next((r for r in diagnostics if not r["error"]), None)
+            if diagnostics and diagnostics[0]["error"]:
+                item["pi_failed_at"] = diagnostics[0]["ts"]
             if latest:
                 item["pi_test"] = {k:latest[k] for k in ("ts","down_mbps","up_mbps")}
         with self.lock:
@@ -121,7 +125,9 @@ class Bridge:
         links_data = equipment.snapshot(now) if equipment else {}
         if router.get("ok") and fresh(router.get("checked_at"), now, router.get("links_max_age_seconds") or 600):
             links_data.update(router_ports=router.get("ethernet_ports", []),router_checked=router.get("checked_at"))
+        phone = self.board.get_extra("phone_wifi")
         return {"agent": agent, "now": now, "paths": paths, "tests": history[-180:], "router": stats,
+                "phone": phone.snapshot() if phone else None,
                 "ethernet": links_data, "cloud":dashboard_link(),
                 "pi_running": bool(getattr(getattr(mon, "tester", None), "running", False))}
 
