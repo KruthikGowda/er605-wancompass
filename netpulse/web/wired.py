@@ -15,6 +15,7 @@ import threading
 import time
 
 from netpulse.storage import sqlite
+from netpulse.router import links
 from netpulse.speedtest import trace, origin_asns
 
 SOCKET = "/run/wancompass-wired/agent.sock"
@@ -101,15 +102,26 @@ class Bridge:
             cfg = getattr(mon, "labels", {}).get(name)
             item.update(plan=getattr(cfg, "plan_mbps", 0), label=row.get("label") or name)
             paths.append(item)
+        tests = sqlite.speedtests(self.path, int(now-90*86400))
         history = [dict((k, r[k]) for k in ("wan", "ts", "down_mbps", "up_mbps", "idle_ms", "loaded_ms", "trigger"))
-                   for r in sqlite.speedtests(self.path, int(now-90*86400))
+                   for r in tests
                    if r["trigger"] in ("wired_pc", "wired_pc_ookla") and not r["error"]]
+        for item in paths:
+            latest = next((r for r in reversed(tests) if r["wan"] == item["name"] and
+                           r["trigger"]=="pi_diagnostic" and not r["error"]), None)
+            if latest:
+                item["pi_test"] = {k:latest[k] for k in ("ts","down_mbps","up_mbps")}
         with self.lock:
             agent = {**self.info, "connected": fresh(self.seen, now, 90), "seen": self.seen,
                      "queued": fresh(self.pending, now, 90)}
         stats = {k: router[k] for k in ("cpu_pct","mem_pct") if router.get(k) is not None
                  and router.get("ok") and fresh(router.get("checked_at"), now, router.get("links_max_age_seconds") or 600)}
+        equipment = self.board.get_extra("link_equipment")
+        links_data = equipment.snapshot(now) if equipment else {}
+        if router.get("ok") and fresh(router.get("checked_at"), now, router.get("links_max_age_seconds") or 600):
+            links_data.update(router_ports=router.get("ethernet_ports", []),router_checked=router.get("checked_at"))
         return {"agent": agent, "now": now, "paths": paths, "tests": history[-180:], "router": stats,
+                "ethernet": links_data,
                 "pi_running": bool(getattr(getattr(mon, "tester", None), "running", False))}
 
     def verify(self):
@@ -166,6 +178,7 @@ class Bridge:
 
 
 def attach(board, path):
+    links.attach(board,path)
     uid = os.environ.get("WANCOMPASS_WIRED_UID")
     if not uid or not hasattr(socket, "SO_PEERCRED"):
         return

@@ -11,6 +11,8 @@
 
 ## Features and operations
 
+- [Ethernet monitoring](ETHERNET.md) covers link speeds, equipment checks, the Pi timeline and desktop Grafana.
+
 - [Everyday controls](CONTROLS.md): device/group lists, numbered replies, one review, and automatic reservation preparation.
 - [Optional administration access](ADMIN_ACCESS.md): password-free status/readiness/restart with a restricted helper.
 - [ER605 API notes](er605-api.md): API forms, certificate pinning, firmware gates, owned objects, ACL, and write safety.

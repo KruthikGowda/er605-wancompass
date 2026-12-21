@@ -45,6 +45,16 @@ def dashboard():
     panel("Age of wired result", "s", [("time() - wc_wired_timestamp_seconds", "{{wan}}")], 16, 20, 8, 5, True)
     panel("Jitter", "ms", [("wc_jitter_ms", "{{wan}}")], 0, 25)
     panel("Router utilisation", "percent", [("wc_cpu_pct","CPU"), ("wc_mem_pct","Memory")], 12, 25)
+    lan = " and on() (time() - wc_lan_checked_seconds < 120)"
+    router = " and on() (time() - wc_er605_checked_seconds < 1200)"
+    panel("ER605  /  Negotiated link speed", "Mbps",
+          [("wc_er605_link_mbps"+router, "{{port}}")], 0, 33, 16, 5, True, 0)
+    panel("Router reading age", "s", [("time() - wc_er605_checked_seconds", "Age")], 16, 33, 8, 5, True, 0)
+    panel("LAN  /  Round-trip latency", "ms", [("wc_lan_rtt_ms"+lan, "{{device}}")], 0, 38, decimals=2)
+    panel("LAN  /  Replies to Pi probes", "percent", [("wc_lan_replies_pct"+lan, "{{device}}")], 12, 38)
+    for i,(key,title,unit) in enumerate((("available_mib","Available memory","MiB"),
+                                        ("free_gib","Disk free","GiB"),("temp_c","Temperature","celsius"))):
+        panel("Pi  /  "+title,unit,[("wc_pi_"+key+lan,title)],i*8,46,8,6)
     return {"uid":"home-wan", "title":"WANCompass / Internet performance", "editable":False,
             "schemaVersion":39, "version":1, "refresh":"30s", "time":{"from":"now-6h","to":"now"},
             "timezone":"browser", "panels":panels}

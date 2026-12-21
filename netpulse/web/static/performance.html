@@ -48,17 +48,49 @@ td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left;pa
 @media(max-width:850px){.grid,.tools{grid-template-columns:1fr}.hero{display:block}.actions{margin-top:16px}.reason{min-height:0}.tools{gap:12px}header{padding:12px 0}td,th{padding:9px 5px}}
 @media(max-width:640px){thead{display:none}tbody,tr{display:block}tr{padding:12px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
 td,td:first-child,td:nth-child(2){border:0;padding:0;text-align:left}td:before{content:attr(data-name);color:var(--sub);font-weight:400;font-size:12px;display:block}h1{font-size:39px}.speeds{gap:19px}.stats strong{font-size:16px}.actions{gap:8px}nav{gap:12px}.stats small{font-size:12px}}
+.port-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:7px;margin:12px 0 18px}
+.port-role{font-size:12px;min-height:18px;display:block;font-weight:600;color:var(--sub)}
+.archive .port-box{background:var(--paper)}.archive .port-box svg{color:var(--sub)}
+.equip .link-rate{font-size:20px;line-height:1.35;font-weight:600;letter-spacing:-.35px;margin:4px 0}
+#ethernet{scroll-margin:16px}.equip .alert .link-rate{color:var(--rust)}
+.port-box{background:var(--paper);border-radius:10px;padding:10px 11px;display:grid;gap:3px}
+.port-box.good{background:var(--mist)}.port-box.warn{background:var(--peach)}
+.port-box strong{font-size:15px;white-space:nowrap;letter-spacing:-.25px}
+.port-box .kicker{font-size:10px}
+.port-box svg{height:18px;width:23px;color:var(--sub)}
+.port-box.good svg{color:var(--sea)}.port-box.warn svg{color:var(--rust)}
+.equip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px;margin:18px 0}
+.equip div{border-left:3px solid var(--line);padding-left:13px}
+.equip .ok{border-color:var(--sea)}.equip .alert{border-color:var(--rust)}
+.equip span,.equip small{display:block;font-size:13px}
+.equip b{font-weight:600}
+.link-history{border-top:1px solid var(--line);margin:18px 0;padding-top:16px}
+.link-history p{font-size:13px;margin:7px 0 14px;color:var(--sub)}
+.link-history label{display:flex;justify-content:space-between;align-items:center;font-size:13px;flex-wrap:wrap;gap:5px}
+.link-history input{width:100%;margin:6px 0;accent-color:var(--sea);cursor:pointer}
+.link-history .band{display:grid;grid-template-columns:85px 1fr 85px;gap:7px;align-items:center;margin:6px 0;font-size:12px}
+.band div{display:grid;grid-template-columns:repeat(48,1fr);gap:2px}
+.band i{height:16px;border-radius:2px;background:var(--line);margin:0}
+.band i.pass{background:var(--sea)}.band i.issue{background:var(--rust)}
+.band i.active{outline:2px solid var(--ink);outline-offset:1px}
+.band output{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:580px){.link-history .band{grid-template-columns:62px 1fr 66px;gap:4px;font-size:11px}.band div{gap:1px}}
+.physical{border-top:1px solid var(--line);padding-top:15px}
+.physical h3{font-size:16px;font-weight:600}
+.pi-test{margin-top:10px;font-size:13px;padding:8px;background:var(--paper);border-radius:8px}
+@media(max-width:530px){.port-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
 <main>
 <header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M24 7 18.5 18.5 8 25 13.5 13.5Z" fill="var(--sea)"/><circle cx="16" cy="16" r="2" fill="var(--panel)"/></svg>WANCompass</div>
-<nav><a id="home" href="/">Network overview</a><a id="historyLink" href="#history">Wired history</a><span class="mute" id="updated">Connecting…</span></nav></header>
+<nav><a id="home" href="/">Network overview</a><a href="#ethernet">Ethernet &amp; Decos</a><a id="historyLink" href="#history">Wired history</a><span class="mute" id="updated">Connecting…</span></nav></header>
 <section class="row hero"><div><div class="kicker" id="scope">Internet performance</div><h1 id="headline">Checking both paths</h1><p class="mute" id="summary">Waiting for fresh measurements.</p></div>
 <div class="actions"><select id="hours" aria-label="Graph range"><option value="1">Last hour</option><option value="6">6 hours</option><option value="24">24 hours</option></select>
 <button id="run" disabled>Test wired speed ↗</button></div></section>
 <p role="status" id="notice"></p>
 <section id="paths" class="grid" aria-label="WAN measurements"></section>
+<section id="ethernet" class="panel" aria-label="Ethernet connections" hidden></section>
 <div class="tools">
 <article><div class="kicker">Wired PC · Cloudflare</div><h2 id="agent">Checking agent</h2><p id="schedule">One daily test per eligible path after 04:00. Busy links wait.</p><div id="budget"></div></article>
 <article><h2>Local Wi-Fi</h2><p>Check the path from this device to the wired PC. Both devices must be on your LAN.</p><a id="wifi" hidden target="_blank" rel="noopener noreferrer">Launch LibreSpeed ↗</a><small id="noWifi">Waiting for the PC</small></article>
@@ -105,14 +137,83 @@ function renderHistory(){
  $('rows').innerHTML=rows.slice(0,limit).map(r=>'<tr>'+[r.wan,when(r.ts,r.date_only),r.trigger==='wired_pc'?'Cloudflare':'Ookla',fmt(r.down_mbps),fmt(r.up_mbps),fmt(r.idle_ms),fmt(r.loaded_ms),Number.isFinite(r.idle_ms)&&Number.isFinite(r.loaded_ms)?fmt(r.loaded_ms-r.idle_ms):'—'].map((v,i)=>'<td data-name="'+labels[i]+'">'+esc(v)+'</td>').join('')+'</tr>').join('');
  $('noTests').hidden=!!rows.length;$('more').hidden=rows.length<=limit;
 }
+let linkSlot=47;
+function linkHistory(d){
+ const h=d.history;
+ if(!h)return d.history_error?'<p>Pi history unavailable. Check storage on the Pi.</p>':'';
+ const rows=[['sw','ES208G'],['a','Deco A'],['b','Deco B'],...Array.from({length:5},(_,i)=>['p'+(i+1),'Port '+(i+1)])];
+ return '<div class="link-history"><div class="row"><h3>Last 24 hours</h3><small>Recorded by the Pi</small></div>'+
+  '<p>Each block shows the lowest reading in 30 minutes. Green means all probes answered or the port negotiated 1 Gbps. Orange marks a lower reading. Grey means no sample.</p>'+
+  '<label for="linkSlot">Explore the timeline <b id="slotTime"></b></label><input type="range" min="0" max="47" id="linkSlot" value="'+linkSlot+'">'+
+  rows.map(([key,label],index)=>'<div class="band" data-series="'+key+'"><span>'+label+'</span><div>'+
+   h[key].map(v=>'<i class="'+(v==null?'':v===(index<3?100:1000)?'pass':'issue')+'"></i>').join('')+'</div><output></output></div>').join('')+
+  '<p>First three rows show ping replies. Ports 1–5 show ER605 link speeds. Move the slider to inspect an interval.</p></div>';
+}
+function selectSlot(h){
+ const end=h.end-(47-linkSlot)*1800;
+ $('slotTime').textContent=when(end-1800)+' – '+new Date(end*1000).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+ $('linkSlot').setAttribute('aria-valuetext',$('slotTime').textContent);
+ document.querySelectorAll('.link-history .band').forEach(el=>{
+   const k=el.dataset.series,v=h[k][linkSlot];
+   el.querySelector('output').textContent=v==null?'—':k[0]!=='p'?v+'%':v===1000?'1 Gbps':v===0?'Down':v+' Mbps';
+   el.querySelectorAll('i').forEach((node,i)=>node.classList.toggle('active',i===linkSlot));
+ });
+}
+function showLinks(d,stale){
+ const host=$('ethernet');
+ host.hidden=!d;
+ if(!d)return;
+ const router=!stale&&d.router_ports?.length===5&&data.now-d.router_checked<=1200?d.router_ports:[];
+ const equipment=!stale&&data.now-d.checked<115?d.devices||[]:[];
+ const sw=equipment.length&&d.switch_ports?.length===8&&data.now-d.switch_checked<=150?d.switch_ports:[];
+ const stamp=x=>Number.isFinite(x)?'Checked '+esc(when(x)):'Awaiting poll';
+ const rate=p=>p?.up===false?'Link down':p?.mbps===1000?'1 Gbps':p?.mbps?p.mbps+' Mbps':'Unverified';
+ const viaRouter=d.host==='ER605', source=viaRouter?'ER605':'ES208G';
+ const routerLabels={1:'WAN1',2:'WAN2'};
+ const pi=equipment.length?d.pi||{}:{};
+ const readings=[[pi.available_mib,' MiB RAM available'],[pi.free_gib,' GiB disk free'],[pi.temp_c,' °C']]
+   .filter(([value])=>Number.isFinite(value)).map(([value,unit])=>' · '+value+unit).join('');
+ if(d.router_uplink)routerLabels[d.router_uplink]='ES208G';
+ if(viaRouter)for(const [key,n] of Object.entries(d.mapping||{}))routerLabels[n]='Deco '+key.toUpperCase();
+ const strip=(ports,count,labels={},archive=false)=>'<div class="port-strip'+(archive?' archive':'')+'">'+Array.from({length:count},(_,i)=>{
+   const p=ports[i], cls=p?.up&&p.mbps===1000&&p.duplex!=='half'?'good':p?.up||p&&labels[i+1]?'warn':'';
+   return '<div class="port-box '+cls+'"><div class="row"><span class="kicker">P'+(i+1)+'</span><svg viewBox="0 0 24 19" aria-hidden="true"><path d="M1 1H23V14H17V18H7V14H1Z M6 1V7 M10 1V7 M14 1V7 M18 1V7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></div><span class="port-role">'+esc(labels[i+1]||'')+'</span><strong>'+esc(rate(p))+'</strong><small>'+(p?.duplex?esc(p.duplex)+' duplex':p?.up?'Link up':p?'Idle':'No reading')+'</small></div>';
+ }).join('')+'</div>';
+ const devices=equipment.map(v=>{
+  const isSwitch=v.key==='switch',map=isSwitch?d.router_uplink:d.mapping?.[v.key],p=map?(isSwitch||viaRouter?router:sw)[map-1]:null;
+  const label=v.key==='switch'?'ES208G':'Deco M4 '+v.key.toUpperCase();
+  const ok=v.state==='reachable', state=ok?'Reachable':v.state==='partial'?'Partial replies':v.state==='no_reply'?'No reply':'Identity unconfirmed';
+  const healthy=ok&&p?.up&&p.mbps===1000&&p.duplex==='full';
+  const message=!map?'Port mapping pending':!p?'Waiting for port data':!p.up?(ok?'Cable down · check Wi-Fi fallback':'Link down'):p.mbps===1000?'Ethernet up':'Check cable and negotiation';
+  return '<div class="'+(healthy?'ok':!ok||p?'alert':'')+'"><b>'+esc(label)+(v.suffix?' · .'+Number(v.suffix):'')+'</b>'+
+   '<span class="link-rate">'+esc(rate(p))+(p?.duplex?' · '+esc(p.duplex)+' duplex':'')+'</span>'+
+   '<span>'+(map?(isSwitch?'ER605':source)+' P'+Number(map)+' · ':'')+message+'</span>'+
+   '<small>'+state+(v.rtt!=null?' · '+Number(v.rtt)+' ms':'')+'</small></div>';
+ }).join('');
+ const recorded=Number.isFinite(d.satellite_report)?'Satellite backhaul · Ethernet reported in the Deco app on '+esc(when(d.satellite_report,true))+'. Live backhaul type requires the Deco app.':'Backhaul type unconfirmed. Check the satellite in the Deco app.';
+ host.innerHTML='<div class="row"><h2>Ethernet &amp; backhaul</h2><small>'+stamp(d.checked)+'</small></div>'+
+  '<p class="mute">Link speeds show the negotiated cable rate. Internet traffic is measured separately.</p>'+
+  '<div class="equip">'+(devices||'<span>Waiting for LAN checks</span>')+'</div>'+
+  '<p class="pi-test">'+recorded+'</p><div class="row physical" style="margin-top:18px"><h3>ER605 · router</h3><small>'+stamp(d.router_checked)+'</small></div>'+
+  strip(router,5,routerLabels)+
+  '<div class="row physical"><h3>ES208G · switch</h3><small>'+(sw.length?stamp(d.switch_checked):d.historical_ports?.length?'Saved reading · '+esc(when(d.historical_checked)):'No current switch telemetry')+'</small></div>'+
+  (sw.length?strip(sw,8,d.switch_labels):d.historical_ports?.length?strip(d.historical_ports,8,d.switch_labels,true)+'<p class="mute">Snapshot from the switch admin page. The router uplink above is monitored separately.</p>':'<p class="mute">Switch port speeds unavailable.</p>')+
+  '<p class="mute">Pi Ethernet · '+(equipment.length&&d.pi_mbps?esc(rate({up:true,mbps:d.pi_mbps})):'Unverified')+readings+'</p>'+linkHistory(d);
+ if(d.history){
+  $('linkSlot').oninput=e=>{linkSlot=Number(e.target.value);selectSlot(d.history)};
+  selectSlot(d.history);
+ }
+}
 function draw(){
  if(!data)return;
  const a=data.agent,paths=data.paths,good=paths.filter(p=>p.web_total&&p.web_passes===p.web_total).length,stale=Math.abs(Date.now()/1000-data.now)>100;
  $('scope').textContent=data.isolated?'Direct Pi probes · Limited monitoring':'Internet performance';
  $('headline').textContent=stale?'Monitoring is stale':paths.length!==2?'Waiting for both paths':good===2?'Both paths are online':good===1?'One path needs attention':'Check both connections';
- $('summary').textContent=data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':'Current use comes from the router. The last wired measurement is shown separately, with its date.';
+ $('summary').textContent=data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':'The Pi tracks Internet health and traffic around the clock. Grafana history and wired PC tests require the desktop monitor to be running.';
  $('updated').textContent='Sampled '+when(data.now);
  $('home').hidden=!!data.desktop;
+ showLinks(data.ethernet,stale);
+ if(location.hash==='#ethernet'&&!window.landed&&data.ethernet){window.landed=true;$('ethernet').scrollIntoView()}
  $('run').disabled=stale||!a.connected||a.queued||a.state==='measuring'||Date.now()<queued;
  $('run').textContent=a.queued||Date.now()<queued?'Test queued':a.state==='measuring'?'Measuring…':'Test wired speed ↗';
  $('agent').textContent=!a.connected?'Waiting for Pi link':states[a.state]||'Ready';
@@ -125,12 +226,14 @@ function draw(){
   const ok=!stale&&p.web_total&&p.web_passes===p.web_total;
   const ratio=r&&p.plan>0?100*r.down_mbps/p.plan:null;
   return '<article><div class="row"><h2>'+esc(p.label)+(p.name!==p.label?' · '+esc(p.name):'')+'</h2><span class="pill '+(ok?'':stale||!p.web_total?'unknown':'bad')+'">'+(stale?'Stale':p.web_total?p.web_passes+' / '+p.web_total+' web checks':'Awaiting data')+'</span></div>'+
-  '<p class="reason">'+esc(stale?'Last known data only':p.reason)+'</p><div class="kicker">Last wired test · Mbps</div><div class="speeds"><div><strong><b>↓</b> '+fmt(r?.down_mbps)+'</strong></div><div><strong><b>↑</b> '+fmt(r?.up_mbps)+'</strong></div></div>'+
+  '<p class="reason">'+esc(stale?'Last known data only':p.reason)+'</p><div class="kicker">Last wired PC test · Mbps</div><div class="speeds"><div><strong><b>↓</b> '+fmt(r?.down_mbps)+'</strong></div><div><strong><b>↑</b> '+fmt(r?.up_mbps)+'</strong></div></div>'+
   '<div class="mute">'+(r?esc(when(r.ts,r.date_only))+' · '+(r.trigger==='wired_pc'?'Cloudflare':'Ookla')+(data.now-r.ts>86400?' · Historical':''):'No verified measurement')+'</div>'+
   (ratio===null?'':'<div class="tick"><div class="track"><div class="fill" style="width:'+Math.min(ratio,100)+'%"></div></div>'+Math.round(ratio)+'% of '+Number(p.plan)+' Mbps plan</div>')+
+  (p.pi_test&&p.pi_test.ts>(r?.ts||0)?'<div class="pi-test">Pi diagnostic · '+esc(when(p.pi_test.ts))+' · ↓ '+fmt(p.pi_test.down_mbps)+' / ↑ '+fmt(p.pi_test.up_mbps)+' Mbps · Pi limited</div>':'')+
+  (data.isolated?'':'<div class="row physical" style="margin-top:14px"><span class="kicker">Current traffic</span><strong>↓ '+fmt(stale?null:p.down_mbps)+' · ↑ '+fmt(stale?null:p.up_mbps)+' Mbps</strong></div>')+
   '<div class="chart"></div><div class="legend">'+(data.isolated?'<span class="key" style="--swatch:var(--sea)">Ping loss · %</span>':'<span class="key" style="--swatch:var(--sea)">Down '+fmt(stale?null:p.down_mbps,' Mbps')+'</span><span class="key" style="--swatch:var(--sky)">Up '+fmt(stale?null:p.up_mbps,' Mbps')+'</span>')+'</div>'+
   '<div class="stats">'+[['Latency',fmt(p.rtt_ms,' ms')],['Loss',fmt(p.loss_pct,'%')],['Jitter',fmt(p.jitter_ms,' ms')]].map(v=>'<div><small>'+v[0]+'</small><strong>'+v[1]+'</strong></div>').join('')+'</div>'+
-  (a.outcomes?.[p.name]?'<p class="mute">Latest attempt · '+esc(states[a.outcomes[p.name]])+'</p>':'')+'</article>';
+  (a.outcomes?.[p.name]?'<p class="mute">Desktop agent · '+esc(states[a.outcomes[p.name]])+'</p>':'')+'</article>';
  }).join('');
  document.querySelectorAll('.chart').forEach((el,i)=>graph(el,paths[i].name));
  renderHistory();

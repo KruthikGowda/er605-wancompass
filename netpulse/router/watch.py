@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field
 
 from netpulse.router.er605 import ER605Client, RouterAuthError, RouterError, sanitize
+from netpulse.router.links import router_ports
 
 log = logging.getLogger(__name__)
 
@@ -225,6 +226,7 @@ class RouterWatch:
             "checked_at": s.checked_at, "cpu_pct": s.cpu_pct, "mem_pct": s.mem_pct,
             "clients": s.clients, "error": s.error, "paused_until": paused,
             "pppoe_auth_failures": s.raw.get("pppoe_auth_failures", []),
+            "ethernet_ports": s.raw.get("ethernet_ports", []),
             "next_check": next_check,
             "links_max_age_seconds": self.poll_seconds * 2,
             # Keep WAN resolver addresses internal; they are used only for source-bound
@@ -371,6 +373,12 @@ class RouterWatch:
                 except RouterError:
                     raw["firmware_info"] = {}
                     log.warning("router firmware version is unavailable")
+                if (raw["firmware_info"].get("hardware_version") == "ER605 v2.30"
+                        and raw["firmware_info"].get("firmware_version") == "2.4.10 Build 20260916 Rel.63334"):
+                    try:
+                        raw["ethernet_ports"] = router_ports(c.get("switch","state"))
+                    except RouterError:
+                        raw["ethernet_ports"] = []
                 if (raw["firmware_info"].get("hardware_version") == "ER605 v2.30"
                         and raw["firmware_info"].get("firmware_version") == "2.4.10 Build 20260916 Rel.63334"
                         and any(link.interface_up is False for link in

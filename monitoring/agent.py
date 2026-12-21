@@ -57,6 +57,36 @@ def ready(url):
         return False
 
 
+def link_metrics(data):
+    """Include only fresh observations. No lease information or archived switch data."""
+    links = data.get("ethernet") or {}
+    now = data["now"]
+    lines = []
+    def recent(ts, limit):
+        return type(ts) in (int,float) and 0 <= now-ts <= limit
+    def add(key, value):
+        if type(value) in (int,float) and math.isfinite(value):
+            lines.append(f"wc_{key} {value}\n")
+    if recent(links.get("router_checked"),1200):
+        for port in links.get("router_ports",[]):
+            n = port.get("port")
+            if type(n) is int and 1 <= n <= 5:
+                add(f'er605_link_mbps{{port="P{n}"}}',port.get("mbps") if port["up"] else 0)
+        add("er605_checked_seconds",links["router_checked"])
+    if recent(links.get("checked"),115):
+        add("lan_checked_seconds",links["checked"])
+        for item in links.get("devices",[]):
+            label = {"a":"Deco A","b":"Deco B","switch":"ES208G"}.get(item.get("key"))
+            score = {"reachable":100,"partial":50,"no_reply":0}.get(item.get("state"))
+            if label and score is not None:
+                add(f'lan_replies_pct{{device="{label}"}}',score)
+                if score:
+                    add(f'lan_rtt_ms{{device="{label}"}}',item.get("rtt"))
+        for key in ("available_mib","free_gib","temp_c"):
+            add("pi_"+key,links.get("pi",{}).get(key))
+    return "".join(lines)
+
+
 def metrics(data):
     lines = []
     def add(key, value, name=None):
@@ -81,7 +111,7 @@ def metrics(data):
             for key in ("down_mbps","up_mbps","idle_ms","loaded_ms"):
                 add("wired_"+key, row.get(key), name)
             add("wired_timestamp_seconds", row["ts"], name)
-    return "\n".join(lines)+"\n"
+    return "\n".join(lines)+"\n"+link_metrics(data)
 
 
 def export(data):
@@ -186,10 +216,23 @@ class Agent:
             self.save()
         if time.monotonic() >= self.stack_check:
             self.stack_check = time.monotonic()+120
+            # Re-read the published address after DHCP changes and a LAN container refresh.
+            configured = str(ipaddress.IPv4Address((ROOT/".env").read_text().strip().split("=")[1]))
+            if configured != self.source and ethernet() == configured:
+                self.source = configured
+                self.next_attempt = 0
             self.lan = ready(f"http://{self.source}:8780/")
             self.grafana = ready("http://127.0.0.1:3270/api/dashboards/uid/home-wan")
         self.publish()
         data = self.poll(self.last)
+        # The Pi retains verified results even if a Windows session had stale local state.
+        month = datetime.date.today().replace(day=1)
+        start = datetime.datetime.combine(month,datetime.time()).timestamp()
+        completed = [r for r in data["tests"] if r["trigger"]=="wired_pc" and start <= r["ts"] <= data["now"]]
+        minimum = len(completed)*transfer.PAYLOAD_MB
+        if self.state["spent"] < minimum:
+            self.state["spent"] = minimum
+            self.save()
         manual = manual or data["agent"]["queued"]
         if manual:
             if time.time()-self.state.get("manual_at", 0) < 300:
@@ -199,7 +242,9 @@ class Agent:
         if not manual and (datetime.datetime.now().hour < 4 or time.monotonic() < self.next_attempt):
             return data
         self.next_attempt = time.monotonic()+1800
-        due = [name for name in NAMES if manual or self.state.get("attempt_"+name) != today]
+        measured = {r["wan"] for r in completed if str(datetime.date.fromtimestamp(r["ts"])) == today}
+        due = [name for name in NAMES if manual or
+               (self.state.get("attempt_"+name) != today and name not in measured)]
         if not due:
             return data
         for name in due:
