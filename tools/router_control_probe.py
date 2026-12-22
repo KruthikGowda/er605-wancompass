@@ -47,7 +47,7 @@ def main() -> None:
         raise SystemExit("Run with sudo: sudo python3 tools/router_control_probe.py --run")
 
     cfg = load(CONFIG)
-    creds = load_router_credentials(cfg.router.credentials_file)
+    creds = load_router_credentials(cfg.router)
     client = ER605Client(cfg.router.host, creds.username, creds.password, creds.cert_sha256)
     present: set[tuple[str, str, str]] = set()
     problems: list[str] = []

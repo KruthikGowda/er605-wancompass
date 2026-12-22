@@ -1,5 +1,7 @@
 # Setup guide
 
+**First installation** — From the full source directory, use `sudo python3 -m tools.setup` for a guided installation. Preview with `python3 -m tools.setup --plan`. The [router profiles](ROUTER_PROFILES.md) explain the manual routing step and capability limits. Use the steps below for a manual installation or an upgrade.
+
 Install WANCompass on a Raspberry Pi running Raspberry Pi OS or Debian 12/13. Python 3.11 or newer is required. See [Requirements](REQUIREMENTS.md) for the practical hardware baseline and full prerequisites. The probe-address helper expects a wired NetworkManager interface named `eth0`; adapt networking for another host or network manager.
 
 The public project name does not change compatible installed identifiers: the Python package, systemd service, and configuration paths remain `netpulse` and `/etc/netpulse`.
@@ -11,7 +13,7 @@ On the Linux host:
 ```sh
 sudo apt update
 sudo apt install -y git python3 iproute2 iputils-ping curl traceroute
-git clone --branch v0.2.0 https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
+git clone --branch v0.3.0 https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
 cd ~/wancompass
 ```
 
@@ -41,7 +43,7 @@ cp config.example.toml config.toml
 nano config.toml
 ```
 
-Set both `[[wan]].source_ip` values to your two free probe addresses. Replace the router host with the ER605's LAN address. Set generic WAN labels and `plan_mbps` to your own values, or leave plan speeds at zero if unknown. Keep `expected_asns = []` unless you independently confirmed each provider's origin ASN.
+Set both `[[wan]].source_ip` values to your two free probe addresses. Set `router.profile` and the router's LAN address. Keep router management disabled on other platforms. Set generic WAN labels and `plan_mbps` to your own values, or leave plan speeds at zero if unknown. Keep `expected_asns = []` unless you independently confirmed each provider's origin ASN.
 
 Do not add Telegram or router credentials to this file. Telegram setup writes its token into the protected installed config; router setup stores credentials separately in `/etc/netpulse/router.toml`. See [Configuration](CONFIGURATION.md) for defaults and opt-ins.
 
@@ -58,7 +60,9 @@ sudo ./scripts/setup-probe-ips.sh 192.0.2.10 192.0.2.11
 
 Replace both example addresses. The helper derives the prefix from the first IPv4 address on `eth0`, adds addresses through the active NetworkManager connection, and reapplies it. Confirm the output preserves the normal management address and shows both probes. For another interface or network manager, configure aliases using its normal tooling.
 
-## 5. Pin each probe to its WAN in the ER605
+## 5. Pin each probe to its WAN
+
+For other gateways follow [the router profiles](ROUTER_PROFILES.md). The following example uses a standalone ER605.
 
 In the ER605 policy-routing UI, create a source address group for each probe address and a rule for each group:
 
@@ -118,7 +122,7 @@ Back up configuration, credentials and SQLite with the service's backup procedur
 ```sh
 cd ~/wancompass
 git fetch --tags origin
-git switch --detach v0.2.0
+git switch --detach v0.3.0
 sudo bash scripts/install.sh
 ```
 

@@ -713,7 +713,7 @@ def _watchdog(path: Path, *, boot_recovery: bool = False, now_fn=None,
                 _start_service()
             return 0
         cfg = load(config_path)
-        credentials = load_router_credentials(cfg.router.credentials_file)
+        credentials = load_router_credentials(cfg.router)
         client = client_factory(cfg.router.host, credentials.username, credentials.password,
                                 credentials.cert_sha256)
         with client.session() as router:
@@ -831,7 +831,7 @@ def main(argv=None) -> int:
             raise PilotError("Owner-enabled router controls are required.")
         if Path(cfg.router.kill_switch).exists():
             raise PilotError("The local router-control kill switch is active.")
-        credentials = load_router_credentials(cfg.router.credentials_file)
+        credentials = load_router_credentials(cfg.router)
         client = ER605Client(cfg.router.host, credentials.username, credentials.password,
                              credentials.cert_sha256)
         router = RouterWatch(client, {w.name: w.label for w in cfg.wans}, cfg.router.poll_minutes)

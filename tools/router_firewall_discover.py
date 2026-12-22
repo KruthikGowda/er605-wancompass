@@ -316,7 +316,7 @@ def main() -> int:
         if not cfg.router.enabled:
             print("ER605 monitoring is disabled in this config; nothing queried.")
             return 2
-        credentials = load_router_credentials(cfg.router.credentials_file)
+        credentials = load_router_credentials(cfg.router)
         client = ER605Client(cfg.router.host, credentials.username, credentials.password,
                              credentials.cert_sha256)
         acl_found = 0

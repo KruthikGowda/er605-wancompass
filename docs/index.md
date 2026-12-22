@@ -4,6 +4,8 @@
 
 ## Getting started
 
+[Guided installation and router choices](ROUTER_PROFILES.md) covers the one-command setup.
+
 1. [README](../README.md): project summary and quick links.
 2. [Requirements](REQUIREMENTS.md): practical host recommendation, verified platform boundaries, and required/optional prerequisites.
 3. [Setup](SETUP.md): install prerequisites, clone the public repository, choose probe IPs, configure WAN-only measurement routes, verify paths, install, and upgrade.

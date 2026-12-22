@@ -145,9 +145,12 @@ if ! systemctl is-active --quiet netpulse.service; then
 fi
 systemctl --no-pager --lines=8 status netpulse.service
 # The address the Pi normally uses (not the WAN probe addresses).
-IP=$(ip route get 1.1.1.1 | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
+read -r IP PORT < <(PYTHONPATH=/opt/netpulse python3 -c 'from netpulse import config; web=config.load("/etc/netpulse/config.toml").web; print(web.host, web.port)')
+if [[ "$IP" == "0.0.0.0" ]]; then
+    IP=$(ip route get 1.1.1.1 | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
+fi
 echo
-echo "Dashboard: http://${IP}:8080/   (or http://$(hostname).local:8080/)"
+echo "Dashboard: http://${IP}:${PORT}/"
 echo "Dashboard login: username netpulse, password from the first setup output"
 echo "For LAN use only; HTTP does not encrypt the password. Do not port-forward this service."
 echo "Logs:      journalctl -u netpulse -f"

@@ -97,6 +97,7 @@ class RouterConfig:
     syslog_enabled: bool = False
     syslog_port: int = 514
     traffic_usage_enabled: bool = False
+    profile: str = "er605"  # Pre-profile installations used the ER605 client.
 
 
 @dataclass(frozen=True)
@@ -124,7 +125,12 @@ class RouterCredentials:
     cert_sha256: str
 
 
-def load_router_credentials(path: str) -> RouterCredentials:
+def load_router_credentials(path: str | RouterConfig) -> RouterCredentials:
+    """All bundled clients pass their router settings. Preserve the original path API."""
+    if isinstance(path, RouterConfig):
+        from netpulse.router.profiles import require_er605
+        require_er605(path.profile)
+        path = path.credentials_file
     with open(path, "rb") as f:
         raw = tomllib.load(f)
     try:
@@ -242,6 +248,14 @@ def _validate(cfg: Config) -> None:
         raise ValueError("WAN names must be unique")
     if cfg.mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {cfg.mode!r}")
+    from netpulse.router.profiles import PROFILES, require_er605
+    router = cfg.router
+    if not isinstance(router.profile, str) or router.profile not in PROFILES:
+        raise ValueError("Unknown router.profile. Choose one of " + ", ".join(PROFILES))
+    if any((router.enabled, router.controls_enabled, router.internet_controls_enabled,
+            router.strict_wan_controls_enabled, router.traffic_usage_enabled,
+            router.presence_probes_enabled, router.syslog_enabled)):
+        require_er605(router.profile)
     if not isinstance(cfg.router.internet_controls_enabled, bool):
         raise ValueError("router.internet_controls_enabled must be true or false")
     if not isinstance(cfg.router.strict_wan_controls_enabled, bool):

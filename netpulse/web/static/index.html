@@ -315,8 +315,10 @@
   <h2>Internet speed · last test <button class="run" id="run-speed">Run Pi speed test</button></h2>
   <div class="isps" id="speeds"></div>
   <p class="soft" style="font-size:13px;margin:8px 2px 0" id="speed-note">Results can be limited by the monitoring device’s capacity; trends and dips are most useful.</p>
-<p class="telemetry-note">Each result names its test device. Wired PC tests avoid the Pi's Ethernet limit. The manual button runs from the Pi and can be limited by its Ethernet port and power. Live traffic below shows usage, not speed-test capacity.</p>
+<p class="telemetry-note">Each result names its test device. The manual button runs on the monitoring host. Its Ethernet port, processor and power can limit the result.</p>
 </section>
+  <p class="telemetry-note" id="monitor-profile" hidden></p>
+  <div id="router-traffic">
   <div class="traffic-summary" aria-label="Combined WAN traffic">
     <article class="summary-tile"><span class="tile-label">Live download usage</span><strong id="total-download" class="num">—</strong><span class="tile-foot" id="total-download-note">Waiting for both WAN counters</span></article>
     <article class="summary-tile"><span class="tile-label">Live upload usage</span><strong id="total-upload" class="num">—</strong><span class="tile-foot" id="total-upload-note">Waiting for both WAN counters</span></article>
@@ -332,6 +334,7 @@
     <div class="live-grid" id="usage-wans"></div>
     <p class="telemetry-note" id="usage-status" role="status">Waiting for router counters…</p>
   </section>
+  </div>
   <h2 class="section-heading">Your connections</h2>
   <div class="isps" id="isps"></div>
 
@@ -347,6 +350,12 @@
 
 </div>
 <div class="dashboard-page" data-dashboard-page="devices">
+  <div class="card" id="probe-devices" hidden>
+    <h2>Device monitoring</h2>
+    <p id="probe-devices-note"></p>
+    <a href="#monitor">Check both Internet lines</a>
+  </div>
+  <div id="router-devices">
     <div class="live-toolbar"><h2>Device usage <span class="state" id="usage-dpi-state">Checking DPI</span></h2><div class="live-tools">
       <label>Usage date <input type="date" id="device-usage-day"></label>
       <label>Rank by <select id="usage-ranking"><option value="today">DPI-captured data on selected date</option><option value="now">Current DPI-captured rate</option></select></label>
@@ -471,7 +480,9 @@
   </dialog>
 
 </div>
+</div>
 <div class="dashboard-page" data-dashboard-page="system">
+  <p id="profile-settings" class="telemetry-note" hidden></p>
   <h2 class="section-heading" id="system-heading">System &amp; diagnostics</h2>
   <div id="router-wrap" hidden>
     <h2 class="section-heading">Router</h2>
@@ -529,8 +540,7 @@
       speed tests to share with your Internet provider. <a href="/api/report.csv?days=30">Download as CSV</a></p>
     <details>
       <summary>How WANCompass measures</summary>
-      <p>Every 10 seconds the Raspberry Pi pings Cloudflare, Google and Quad9 through each connection separately
-        (the ER605 pins each test address to one ISP). "Speed of response" is the round-trip time in milliseconds:
+      <p>The monitor sends probes from each configured source address. Your router must direct each source to its own ISP. "Speed of response" is the round-trip time in milliseconds:
         lower is better. Packet loss is the share of pings that got no answer. WANCompass learns what's normal for each
         ISP, so a connection is called slow when it's much slower than its own usual, not just slower than the other.</p>
       <p id="mode-note"></p>
@@ -642,7 +652,7 @@ async function refreshDevices() {
     }
     const count = Array.isArray(d.devices) ? d.devices.length : 0;
     const groupCount = Array.isArray(d.groups) ? d.groups.length : 0;
-    $("dashboard-summary").textContent = `${count} home device${count === 1 ? "" : "s"} · ${groupCount} group${groupCount === 1 ? "" : "s"}`;
+    $("dashboard-summary").textContent = !d.configured ? "Independent WAN monitoring" : `${count} home device${count === 1 ? "" : "s"} · ${groupCount} group${groupCount === 1 ? "" : "s"}`;
     $("devices-wrap").hidden = !d.configured;
     if (!d.configured) return;
     renderSyslogStatus(d.syslog);
@@ -1691,6 +1701,22 @@ async function refreshStatus() {
   $("alert-policy").textContent = `${alertPolicyText} Suppressed since service start: ${Number(suppressed.mute) || 0} muted · ${Number(suppressed.quiet_hours) || 0} in quiet hours · ${Number(suppressed.rate_limited) || 0} rate-limited. Resets when NetPulse restarts.${deliveryText}${deviceDeliveryText}`;
   renderISPs(s);
   if (typeof renderNetworkOverview === "function") renderNetworkOverview(s);
+  const profile = s.router_profile;
+  if (profile) {
+    const probesOnly = !profile.configured;
+    $("monitor-profile").hidden = profile.counters;
+    $("monitor-profile").textContent = profile.name + " | Line quality and speed tests are available. Router traffic counters are off.";
+    $("router-traffic").hidden = !profile.counters;
+    $("probe-devices").hidden = !probesOnly;
+    $("router-devices").hidden = probesOnly;
+    $("probe-devices-note").textContent = profile.id === "er605"
+      ? "Router access is off. For device inventory, connect your own ER605 using the setup guide."
+      : profile.name + " uses independent WAN checks. Use your router's own app for device lists, traffic counters and access controls.";
+    $("profile-settings").hidden = false;
+    $("profile-settings").textContent = "Router profile: " + profile.name +
+      (probesOnly ? " | Independent probes" : " | Router integration configured") +
+      " | Change the profile in the server configuration.";
+  }
   renderRouter(s.router, s.wans);
   drawTraces();
   $("mode-note").textContent = s.mode === "dry-run"

@@ -24,7 +24,7 @@ from netpulse.storage.sqlite import Storage
 
 BASE = {"WAN1": {"1.1.1.1": 22, "8.8.8.8": 7, "9.9.9.9": 30},
         "WAN2": {"1.1.1.1": 34, "8.8.8.8": 16, "9.9.9.9": 41}}
-SOURCE = {"192.168.0.201": "WAN1", "192.168.0.202": "WAN2"}
+SOURCE = {}
 
 
 def conditions(wan: str, ts: float) -> tuple[float, float]:
@@ -101,6 +101,8 @@ def simulate(directory: Path) -> None:
     raw["router"]["enabled"] = False
     raw["web"]["host"] = "127.0.0.1"
     cfg = config.parse(raw)
+    SOURCE.clear()
+    SOURCE.update({wan.source_ip: wan.name for wan in cfg.wans})
     backfill(cfg, days=int(sys.argv[1]) if len(sys.argv) > 1 else 7)
     main.probe = fake_probe
     from netpulse.probes.connectivity import ConnectivityResult, WebCheck

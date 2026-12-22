@@ -23,14 +23,26 @@ From the source root with Python 3.11 or newer, run `python3 -m tools.demo`. Ope
 
 All four work without a desktop. Add a [wired PC](docs/PC_SPEED_AGENT.md) for wired speed measurements or an [Android companion](tools/homepanel/README.md) for a wall display. Use the full source archive for installation. The wheel contains only the core package and web assets.
 
-## Quick start
+## Guided first install
+
+From the complete source release on a wired Debian or Pi OS host with Python 3.11+, Bash, systemd and iproute2, run one command.
+
+```sh
+sudo python3 -m tools.setup
+```
+
+Choose TP-Link ER605, MikroTik RouterOS, pfSense, OPNsense, UniFi Gateway or another router with source-based routing. The guide prints the two rules to configure in your gateway, offers persistent host aliases with NetworkManager, checks both exits and starts the dashboard. Basic monitoring needs no vendor account or router login. Only the standalone ER605 has a management adapter. You can skip Telegram, Grafana and all companions.
+
+Try `python3 -m tools.setup --plan` to preview without network probes or installation. Read [router choices and troubleshooting](docs/ROUTER_PROFILES.md) before changing your network.
+
+## Manual installation
 
 Follow the [setup guide](docs/SETUP.md) to install prerequisites, clone the repository, choose two free probe addresses, configure both WAN paths, and install the service:
 
 ```sh
 sudo apt update
 sudo apt install -y git python3 iproute2 iputils-ping curl traceroute
-git clone --branch v0.2.0 https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
+git clone --branch v0.3.0 https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
 cd ~/wancompass
 cp config.example.toml config.toml
 # Edit config.toml with your LAN, router, WAN labels, and plan values.

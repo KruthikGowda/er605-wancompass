@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Added [guided first installation](docs/ROUTER_PROFILES.md) and six router profiles. Existing installations retain the ER605 default.
+- Added optional host address setup, independent IPv4 exit checks, a preview mode and separate choices for ER605 and Telegram pairing.
+- The dashboard identifies the active profile and shows loss history when router counters are off. The demo accepts custom probe addresses.
+- Non-ER605 profiles reject management features. No new vendor management APIs or automatic router writes are included.
+
 ## 0.2.0
 
 First tagged WANCompass release. The existing `netpulse` package, service, SQLite location and configuration paths are preserved.

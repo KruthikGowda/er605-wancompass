@@ -1,7 +1,7 @@
 [project]
 name = "netpulse"
-version = "0.2.0"
-description = "Dual-WAN quality monitor for a TP-Link ER605, running on a Raspberry Pi"
+version = "0.3.0"
+description = "Dual-WAN quality monitor for Linux with source-based routing and optional TP-Link ER605 integration"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.11"

@@ -52,6 +52,8 @@ def main() -> None:
     with open(CONFIG, "rb") as f:
         cfg = tomllib.load(f)
     router_cfg = cfg.get("router", {})
+    if router_cfg.get("profile", "er605") != "er605":
+        sys.exit("This profile uses WAN probes only. ER605 login is disabled.")
     host = router_cfg.get("host", "192.168.0.1")
     creds_path = router_cfg.get("credentials_file", "/etc/netpulse/router.toml")
 
