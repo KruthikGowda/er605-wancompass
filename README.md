@@ -4,6 +4,25 @@ WANCompass monitors two Internet connections from a Raspberry Pi or supported Li
 
 WANCompass is an independent community project, not affiliated with or endorsed by TP-Link. The public project is [KruthikGowda/er605-wancompass](https://github.com/KruthikGowda/er605-wancompass), licensed under the [MIT License](LICENSE). Existing installs keep the `netpulse` package, service, and configuration paths for compatibility.
 
+[Downloads](https://github.com/KruthikGowda/er605-wancompass/releases) · [What's new](CHANGELOG.md) · [Guides](docs/index.md) · [Component map](docs/COMPONENTS.md) · [Security](SECURITY.md)
+
+**Router changes are off by default.** Live control requires explicit owner review and testing with the exact firmware. Start with monitoring.
+
+## Try the dashboard
+
+From the source root with Python 3.11 or newer, run `python3 -m tools.demo`. Open [Overview](http://127.0.0.1:8080/) or [Performance](http://127.0.0.1:8080/performance) for simulated readings. Stop with Ctrl+C. No router login is required.
+
+## Choose a deployment
+
+| Install | Where it runs | What you get |
+| --- | --- | --- |
+| [Native monitor](docs/SETUP.md) | One wired Pi or Linux server | Two WAN checks, SQLite history, dashboard and optional Telegram |
+| [Single-server history](docs/DEPLOYMENT.md) | Same Linux host | Native monitor plus Prometheus and Grafana |
+| [VPS history](docs/DEPLOYMENT.md) | Home monitor and a private VPS | Grafana and Prometheus receive metrics over SSH |
+| [Managed history](docs/CLOUD_MONITORING.md) | Home monitor and Grafana Cloud | Optional off-site graphs and missing-data alerts |
+
+All four work without a desktop. Add a [wired PC](docs/PC_SPEED_AGENT.md) for wired speed measurements or an [Android companion](tools/homepanel/README.md) for a wall display. Use the full source archive for installation. The wheel contains only the core package and web assets.
+
 ## Quick start
 
 Follow the [setup guide](docs/SETUP.md) to install prerequisites, clone the repository, choose two free probe addresses, configure both WAN paths, and install the service:
@@ -11,7 +30,7 @@ Follow the [setup guide](docs/SETUP.md) to install prerequisites, clone the repo
 ```sh
 sudo apt update
 sudo apt install -y git python3 iproute2 iputils-ping curl traceroute
-git clone https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
+git clone --branch v0.2.0 https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
 cd ~/wancompass
 cp config.example.toml config.toml
 # Edit config.toml with your LAN, router, WAN labels, and plan values.
@@ -26,6 +45,8 @@ See [requirements](docs/REQUIREMENTS.md) for the practical host baseline and pre
 
 - Measures each WAN from its own configured probe address when the router has a matching policy route.
 - Tracks latency, packet loss, jitter, health scores, and trends.
+- Shows live per-WAN probe graphs with sample exploration, common scales, and explicit stale or missing data.
+- Separately checks Internet usability using source-bound DNS and expected HTTPS responses from two providers, with confirmed incidents and durable Telegram alert retries.
 - Provides monitor-only recommendations. Global `monitor` and `dry-run` modes never change routes.
 - Offers optional authenticated router inventory and owner-reviewed device WAN preferences. Device Smart WAN is separately opt-in.
 - Provides IPv4 Internet pause/resume controls that remain disabled until the exact firmware and deployment pass live acceptance.
@@ -52,3 +73,9 @@ sudo systemctl stop netpulse
 The service stores configuration in `/etc/netpulse/config.toml` and history in `/var/lib/netpulse/netpulse.db`. The first install prints a dashboard password once. Keep config, database, Telegram tokens, router credentials, backups, and device inventory private.
 
 For development, use Python 3.11+ and run `python3 -m unittest discover -s tests -t .`. See [CONTRIBUTING.md](CONTRIBUTING.md) and [AI contributor instructions](AGENTS.md).
+
+
+Optional router-reported usage adds live WAN upload/download graphs, observed
+daily totals with collection coverage, and DHCP-identified device rankings.
+Counter completeness was not established on the tested ER605; these are not ISP
+billing totals. See [usage configuration](docs/CONFIGURATION.md#router-reported-bandwidth-observations).

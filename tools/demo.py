@@ -13,6 +13,7 @@ import math
 import random
 import sys
 import tempfile
+from unittest.mock import patch
 import time
 from pathlib import Path
 
@@ -88,16 +89,35 @@ def backfill(cfg, days: int) -> None:
 
 
 def run() -> None:
+    with tempfile.TemporaryDirectory(prefix="wancompass-demo-") as directory:
+        simulate(Path(directory))
+
+
+def simulate(directory: Path) -> None:
     raw = config.tomllib.loads(Path("config.example.toml").read_text())
-    raw["general"]["db_path"] = str(Path(tempfile.gettempdir()) / "netpulse-demo.db")
+    raw["general"]["db_path"] = str(directory / "history.db")
+    raw["web"]["auth_file"] = ""
+    raw["telegram"]["enabled"] = False
+    raw["router"]["enabled"] = False
     raw["web"]["host"] = "127.0.0.1"
     cfg = config.parse(raw)
-    Path(cfg.db_path).unlink(missing_ok=True)
     backfill(cfg, days=int(sys.argv[1]) if len(sys.argv) > 1 else 7)
     main.probe = fake_probe
+    from netpulse.probes.connectivity import ConnectivityResult, WebCheck
+    main.diagnose_connectivity = lambda source, now, **kw: ConnectivityResult(
+        now, True, True, "Synthetic independent web checks passed", icmp_state=kw.get("icmp_state","HEALTHY"),
+        web_checks=(WebCheck("Cloudflare",True,204),WebCheck("Google",True,204)))
     main.SpeedTester = DemoTester
     main.logging.basicConfig(level="INFO", format="%(levelname)s %(name)s: %(message)s")
-    asyncio.run(main.run_async(cfg))
+    # A demo on an installed host must not bind production sockets or load paired clients.
+    from netpulse.web.wired import Bridge
+
+    def demo_bridge(board, path):
+        board.set_extra("wired", Bridge(board, path))
+
+    with patch("netpulse.web.wired.attach", demo_bridge), patch("netpulse.web.tablet.attach"), \
+            patch("netpulse.web.wired.dashboard_link", return_value={}):
+        asyncio.run(main.run_async(cfg))
 
 
 if __name__ == "__main__":

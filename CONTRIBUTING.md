@@ -4,6 +4,8 @@ Thanks for contributing. Keep changes focused, describe user-visible effects, pr
 
 ## Architecture map
 
+See the [component map](docs/COMPONENTS.md) for service ownership, companion apps and deployment options. Run the [release checks](docs/RELEASE_CHECKLIST.md) for packaging, desktop or phone changes.
+
 ```text
 netpulse/
   main.py, __main__.py, config.py    service entry point and config parsing
@@ -15,6 +17,9 @@ netpulse/
   web/                               authenticated API and dashboard assets
   speedtest.py, system_health.py     active tests and host health checks
 tools/                                operator setup, recovery, and validation CLIs
+tools/homepanel/                     phone service, Android sources and tests
+monitoring/                          desktop agent, shared Grafana provisioning
+deploy/                             Linux history and SSH tunnel templates
 tests/                               unit, scenario, HTTP/API, and contract checks
 scripts/, systemd/                   installation and service/recovery units
 docs/                                operator, contributor, and feature guides

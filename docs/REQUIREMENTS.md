@@ -4,7 +4,7 @@
 
 For a straightforward home installation, use a **wired Raspberry Pi 3B, Pi 3B+, or newer** with **1 GB RAM** and a healthy **16 GB microSD card**. Use a reliable power supply. These are practical recommendations for a small always-on monitoring host, not measured minimums or application-enforced limits. Storage use depends on how long you retain monitoring history and whether you enable backups.
 
-The project has passed its automated suite on a private Raspberry Pi 3 deployment. That is evidence for that deployment class, not a benchmark of minimum CPU, memory, or storage. Raspberry Pi Zero and Pi 1 support has not been verified. Containerized deployments and a Windows installer are not verified or supported installation paths.
+The project has passed its automated suite on a private Raspberry Pi 3 deployment. That is evidence for that deployment class, not a benchmark of minimum CPU, memory, or storage. Raspberry Pi Zero and Pi 1 support has not been verified. Install the monitor natively on Linux. The optional [history profiles](DEPLOYMENT.md) use containers for Grafana and Prometheus only. The Windows companion is a separate test endpoint.
 
 ## Required software and access
 

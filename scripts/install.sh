@@ -50,13 +50,15 @@ python3 -c 'import sys; assert sys.version_info >= (3, 11), "Python 3.11+ requir
 # (Live network checks skip themselves here. Emergency override: SKIP_TESTS=1.)
 if [[ "${SKIP_TESTS:-0}" != "1" ]]; then
     echo "==> Running tests (about a minute on a Pi 3)"
-    if ! (cd "$REPO" && python3 -m unittest discover -s tests -t . >/tmp/netpulse-tests.log 2>&1); then
-        tail -n 30 /tmp/netpulse-tests.log >&2
+    test_log=$(mktemp)
+    trap 'rm -f -- "$test_log"' EXIT
+    if ! (cd "$REPO" && python3 -m unittest discover -s tests -t . >"$test_log" 2>&1); then
+        tail -n 30 "$test_log" >&2
         echo >&2
-        echo "Tests FAILED: not installing. Full log: /tmp/netpulse-tests.log" >&2
+        echo "Tests FAILED: not installing. Run the test suite from the checkout for details." >&2
         exit 1
     fi
-    grep -E "^Ran [0-9]+ tests" /tmp/netpulse-tests.log | sed 's/^/    /'
+    grep -E "^Ran [0-9]+ tests" "$test_log" | sed 's/^/    /'
 fi
 
 # Validate first-install input before apt, user creation, or changes to installed files.
@@ -103,6 +105,9 @@ cp "$REPO/README.md" /opt/netpulse/
 install -d -m 755 /opt/netpulse/tools
 install -m 644 "$REPO/tools/router_acl_pilot.py" "$REPO/tools/router_firewall_discover.py" /opt/netpulse/tools/
 install -m 644 "$REPO/tools/router_control_readiness.py" /opt/netpulse/tools/
+install -m 644 "$REPO/tools/router_compat_trial.py" /opt/netpulse/tools/
+install -d -m 755 /opt/netpulse/tools/homepanel
+install -m 644 "$REPO/tools/homepanel/recovery.py" /opt/netpulse/tools/homepanel/
 find /opt/netpulse -name __pycache__ -prune -exec rm -rf {} +
 
 echo "==> Config -> $CONFIG_PATH"
@@ -124,6 +129,10 @@ PYTHONPATH=/opt/netpulse python3 -c 'from netpulse import config; config.load("/
 echo "==> systemd unit"
 install -m 644 "$REPO/systemd/netpulse.service" /etc/systemd/system/netpulse.service
 install -m 644 "$REPO/systemd/netpulse-acl-recovery.service" /etc/systemd/system/netpulse-acl-recovery.service
+install -m 644 "$REPO/systemd/netpulse-compat-recovery.service" /etc/systemd/system/netpulse-compat-recovery.service
+# Optional paired backup remains disabled on first install.
+install -m 644 "$REPO"/systemd/wancompass-home-backup.{service,timer} /etc/systemd/system/
+# Candidate recovery is installed but enabled only for an approved isolated trial.
 systemctl daemon-reload
 systemctl enable netpulse.service >/dev/null
 systemctl restart netpulse.service

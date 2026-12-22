@@ -1,0 +1,21 @@
+[Unit]
+Description=Sealed WANCompass home backups to the Pi and phone
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/netpulse/tools/homepanel/recovery.py
+ExecStartPost=/usr/bin/touch /var/lib/wancompass-health/home-backup.ok
+StateDirectory=wancompass-health
+StateDirectoryMode=0755
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=300
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/backups/wancompass-home
+ProtectKernelTunables=yes
+ProtectControlGroups=yes

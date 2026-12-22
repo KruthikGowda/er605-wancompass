@@ -1,0 +1,11 @@
+apiVersion: 1
+datasources:
+  - name: WANCompass
+    uid: wancompass
+    type: prometheus
+    url: http://history:9090
+    access: proxy
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 30s

@@ -11,7 +11,7 @@ On the Linux host:
 ```sh
 sudo apt update
 sudo apt install -y git python3 iproute2 iputils-ping curl traceroute
-git clone https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
+git clone --branch v0.2.0 https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
 cd ~/wancompass
 ```
 
@@ -113,12 +113,15 @@ Each installation owner should create a dedicated bot and configure their own pr
 
 ## 10. Upgrade and back up
 
-Update from the project checkout:
+Back up configuration, credentials and SQLite with the service's backup procedure. Retain the previous release, review the [changelog](../CHANGELOG.md) and check for outstanding timed actions. For a signed-off version use a clean checkout and select the reviewed release tag. For a downloaded archive unpack the new version separately and run its installer.
 
 ```sh
 cd ~/wancompass
-git pull --ff-only
+git fetch --tags origin
+git switch --detach v0.2.0
 sudo bash scripts/install.sh
 ```
 
 The installer keeps `/etc/netpulse/config.toml`, dashboard/router credentials, and the database. Check prompts about timed routes before continuing. History is stored in `/var/lib/netpulse/netpulse.db`. Optional weekly SQLite backups are disabled by default; configure and verify a mounted destination, inspect snapshot integrity, and rehearse a restore of a disposable copy before relying on backups.
+
+To revert, stop the service after resolving pending actions, restore the previous release and matching configuration and database from your verified backup, and run that release's installer. Verify both paths, dashboard authentication and any alerting or backup timers. See [Deployment](DEPLOYMENT.md) for the optional history stack.

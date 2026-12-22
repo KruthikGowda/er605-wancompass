@@ -10,7 +10,18 @@ __pycache__/
 *.log
 .env
 .env.*
-!.env.example
+*.cms
+*.crt
+*.apk
+*.keystore
+*.jks
+*.tfstate*
+*.token
+*.whl
+settings.json
+cloud.json
+links.json
+*-code.txt
 *.auth
 *.key
 *.p12
@@ -33,3 +44,5 @@ router.toml
 build/
 dist/
 .pytest_cache/
+output/
+.playwright-cli/

@@ -164,8 +164,35 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
             try:
                 if url.path in ("/", "/index.html"):
                     self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+                elif url.path == "/performance":
+                    self._send(200, (INDEX.parent / "performance.html").read_bytes(), "text/html; charset=utf-8")
+                elif url.path == "/api/wired":
+                    bridge = board.get_extra("wired")
+                    if bridge is None:
+                        self._json({"error": "Wired monitoring is not configured"}, 503)
+                    else:
+                        self._json(bridge.data())
                 elif url.path == "/api/status":
                     self._json(board.get())
+                elif url.path == "/api/live":
+                    monitor = board.get_extra("live_monitor")
+                    self._json(monitor.live_history() if monitor else {
+                        "points": [], "updated": None, "interval_seconds": 10, "max_age_seconds": 30})
+                elif url.path == "/api/usage":
+                    collector = board.get_extra("usage_collector")
+                    if collector is None:
+                        self._json({"enabled": False, "available": False,
+                                    "reason": "Router usage collection is not enabled", "wans": [], "devices": [], "points": []})
+                    else:
+                        try:
+                            self._json({"enabled": True, **collector.snapshot(q.get("day", [None])[0],
+                                float(q.get("hours", ["1"])[0]), q.get("ranking", ["today"])[0])})
+                        except (ValueError, TypeError, OverflowError):
+                            self._json({"error": "Choose a valid date, range, and ranking"}, 400)
+                elif url.path in ("/static/dashboard.css", "/static/live.js", "/static/usage.js"):
+                    name = url.path.rsplit("/", 1)[-1]
+                    self._send(200, (INDEX.parent / name).read_bytes(),
+                               "text/css; charset=utf-8" if name.endswith(".css") else "text/javascript; charset=utf-8")
                 elif url.path == "/api/actions":
                     actions = board.get_extra("action_control")
                     state = actions.state() if actions else {
@@ -216,6 +243,10 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
                         "running": bool(mon and mon.tester.running),
                         "results": sqlite.speedtests(db_path, since),
                         "usual": mon.usual_speeds() if mon else {},
+                        "wired_usual": {n: sqlite.usual_download(db_path, n, since, measurement_source="wired_pc")
+                                        for n in mon.labels} if mon else {},
+                        "ookla_usual": {n: sqlite.usual_download(db_path, n, since, measurement_source="wired_pc_ookla")
+                                        for n in mon.labels} if mon else {},
                         "plans": {n: w.plan_mbps for n, w in mon.labels.items()} if mon else {},
                         "data_usage": (
                             mon.speedtest_data_usage()
@@ -499,6 +530,26 @@ def make_handler(board: StatusBoard, db_path: str, auth_file: str | None = None)
             if not self._authorized():
                 return
             url = urlparse(self.path)
+            if url.path in ("/api/wired", "/api/wifi"):
+                origin = self.headers.get("Origin")
+                if (not origin or urlparse(origin).netloc != self.headers.get("Host")
+                        or urlparse(origin).scheme not in ("http", "https")
+                        or self.headers.get("X-WANCompass") != "wired"
+                        or self.headers.get("Transfer-Encoding") or self.headers.get("Content-Length", "0") != "0"):
+                    self._json({"error": "Use the speed button on the dashboard"}, 403)
+                    return
+                bridge = board.get_extra("wired")
+                if bridge is None:
+                    self._json({"error": "Wired monitoring is not configured"}, 503)
+                elif url.path == "/api/wifi":
+                    phone = board.get_extra("phone_wifi")
+                    if phone:
+                        self._json(*phone.request(bridge.data()))
+                    else:
+                        self._json({"error": "Vivo tests are not configured."}, 503)
+                else:
+                    self._json(*bridge.request())
+                return
             # Only accept actions from the dashboard itself, not from other websites (CSRF).
             origin = self.headers.get("Origin")
             if origin and urlparse(origin).netloc != self.headers.get("Host"):
@@ -894,6 +945,10 @@ def start(host: str, port: int, board: StatusBoard, db_path: str,
     auth = _read_auth_file(auth_file)
     if host not in ("127.0.0.1", "::1", "localhost") and auth is None:
         raise RuntimeError("dashboard auth is required when listening beyond loopback; run tools/web_setup.py")
+    from netpulse.web import wired
+    wired.attach(board, db_path)
+    from netpulse.web import tablet
+    tablet.attach(board, db_path)
     server = ThreadingHTTPServer((host, port), make_handler(board, db_path, auth_file))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="web", daemon=True).start()
