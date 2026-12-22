@@ -2,7 +2,7 @@
 
 ## Source and privacy
 
-- Publish only the reviewed source snapshot in a fresh Git repository. Do not push the private
+- Start a release branch at the public default branch. Import only reviewed source changes. Do not push the private
   development history, its reflogs, dangling objects, or production archives.
 - Run `python tools/publication_audit.py` against the staged snapshot. Its output contains file
   paths and finding categories, not matched secrets. A private `--deny-file` outside the repository
@@ -15,6 +15,20 @@
 
 ## Verification
 
+Use Python 3.11+, the `.[ha-validation]` extra, Node.js with `node --test`, OpenSSL and Docker Compose. Work from a clean checkout. Use private temporary directories outside it.
+
+```sh
+python3 tools/publication_audit.py
+node --test tools/homepanel/test_server.js tools/homepanel/test_weather.js
+tmp=$(mktemp -d)
+for profile in home vps; do
+  python3 -m tools.deployment "$profile" --output "$tmp/$profile"
+  (cd "$tmp/$profile" && docker compose config --quiet)
+done
+```
+
+Smoke-test `python3 -m tools.demo` on loopback. Confirm both WAN paths on `/api/wired` with the desktop disconnected. Validate the actual Linux services and reboot recovery separately before claiming host acceptance.
+
 - Run `python -B -m unittest discover -s tests -t .` on the exact snapshot.
 - Run `python tools/validate_home_assistant.py` with the optional validation dependencies installed.
 - Verify installation and startup on the target host without replacing its private config.
@@ -26,7 +40,7 @@
 ## Publication
 
 - Confirm the project name, repository destination, MIT licensing, and reviewed snapshot with the owner.
-- Create the public repository from the clean snapshot, then wait for the configured CI checks.
+- Open a release PR with local results and limitations. Respect branch protection. Compare the merged tree to the reviewed snapshot before tagging. Build the wheel once, install it outside the source tree, verify static assets and publish checksums with the release. Download and verify the public artifacts.
 - Add descriptive repository topics: `tp-link`, `er605`, `omada`, `dual-wan`, `raspberry-pi`,
   `network-monitoring`, and `telegram-bot`.
 - Use a clear description mentioning TP-Link ER605, dual-WAN monitoring, smart routing, and

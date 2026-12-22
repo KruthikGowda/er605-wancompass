@@ -8,6 +8,9 @@ These instructions guide AI coding agents contributing to WANCompass. Follow the
 netpulse/       application package: config/main, probes, health, decisions,
                 router controls, devices, storage, notifications, web UI
 tools/          operator setup, recovery, and diagnostic commands
+tools/homepanel/  phone-side JavaScript, collector, Android sources and tests
+monitoring/     optional desktop agent, shared dashboards and Alloy example
+deploy/         Linux history templates, rendered by tools/deployment.py
 tests/          unit, scenario, API, dashboard, and message contract checks
 scripts/        host setup and installation
 systemd/        service and recovery units
@@ -15,6 +18,8 @@ docs/           setup, config, feature, troubleshooting, and validation guides
 ```
 
 Read the relevant implementation and tests before editing. Keep core decisions in service/domain modules, persistence in `storage/`, and presentation in `web/`. Preserve the established package, service, and config paths named `netpulse` for existing installations. See [Contributing](CONTRIBUTING.md) and [Configuration](docs/CONFIGURATION.md).
+
+Use the [component map](docs/COMPONENTS.md) to locate each runtime. The monitor must work without a desktop, cloud service, Docker or tablet. Keep the desktop stack separate from Linux history. Reuse the fixed-label metrics and dashboard generator.
 
 ## Safety rules
 
@@ -31,8 +36,13 @@ When the user requests or authorizes implementation verification, run relevant t
 
 ```sh
 python3 -m unittest discover -s tests -t .
+python3 tools/publication_audit.py
+python3 tools/validate_home_assistant.py
+node --test tools/homepanel/test_server.js tools/homepanel/test_weather.js
 python3 -m tools.demo
 ```
+
+For deployment changes render both profiles outside the tree and run `docker compose config --quiet` in each generated directory. Do not print generated secrets. See [release checks](docs/RELEASE_CHECKLIST.md) for prerequisites.
 
 The live suite is opt-in and sends network probes:
 

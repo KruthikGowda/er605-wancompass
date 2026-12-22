@@ -20,8 +20,8 @@ PATTERNS = {
     "personal-windows-path": re.compile(rb"[A-Za-z]:[\\/]+Users[\\/]+(?!Public\b|EXAMPLE\b)[^\s/\\]+", re.I),
     "personal-home-path": re.compile(rb"/home/(?!EXAMPLE\b|example\b)[A-Za-z0-9_.-]+/"),
 }
-RUNTIME_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".log", ".auth", ".key", ".p12", ".pfx", ".zip", ".gz"}
-RUNTIME_NAMES = {"config.toml", "router.toml", "acl-pilot-devices.json", ".env"}
+RUNTIME_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".log", ".auth", ".key", ".p12", ".pfx", ".zip", ".gz", ".cms", ".crt", ".apk", ".keystore", ".jks", ".tfstate", ".token", ".whl"}
+RUNTIME_NAMES = {"config.toml", "router.toml", "acl-pilot-devices.json", ".env", "settings.json", "cloud.json", "links.json"}
 SYNTHETIC_KEY = "tests/fixtures/fake-router.pem"
 
 
@@ -40,7 +40,9 @@ def audit(root: Path, files: list[str], denied: list[str] = ()) -> list[dict]:
         if not path.is_file():
             findings.append({"file": name, "kind": "missing-file"})
             continue
-        if path.suffix.lower() in RUNTIME_SUFFIXES or path.name in RUNTIME_NAMES or path.name.startswith('.env.'):
+        if (path.suffix.lower() in RUNTIME_SUFFIXES or path.name.lower() in RUNTIME_NAMES
+                or path.name.lower().startswith(".env.")
+                or (path.suffix.lower() == ".pem" and relative.as_posix() != SYNTHETIC_KEY)):
             findings.append({"file": name, "kind": "runtime-or-private-file"})
         data = path.read_bytes()
         for kind, pattern in PATTERNS.items():

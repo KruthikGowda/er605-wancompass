@@ -1,8 +1,10 @@
-# NetPulse release status
+# WANCompass release status
 
 This page describes repository capabilities and acceptance limits. It is not a report about a particular installation. Live router behavior depends on the router model, firmware, network topology, and owner configuration.
 
 ## Available
+
+See the [component map](COMPONENTS.md), [deployment choices](DEPLOYMENT.md) and [release history](../CHANGELOG.md).
 
 - Dual-WAN health monitoring with source-bound IPv4 probes, learned latency baselines, loss/jitter scoring, history, and dashboard.
 - Monitor-only recommendations, optional Telegram alerts, reports, and speed tests. Scheduled tests and notifications are opt-in.

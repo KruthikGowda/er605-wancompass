@@ -31,3 +31,11 @@ jobs:
         run: python tools/validate_home_assistant.py
       - name: Audit tracked publication files
         run: python tools/publication_audit.py
+      - name: Check panel and both history profiles
+        if: matrix.python == '3.12'
+        run: |
+          node --test tools/homepanel/test_server.js tools/homepanel/test_weather.js
+          for profile in home vps; do
+            python -m tools.deployment "$profile" --output "$RUNNER_TEMP/$profile"
+            (cd "$RUNNER_TEMP/$profile" && docker compose config --quiet)
+          done

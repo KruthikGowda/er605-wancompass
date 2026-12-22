@@ -11,12 +11,14 @@
 from __future__ import annotations
 
 import ipaddress
+import datetime as dt
 import logging
 import threading
 import time
 from dataclasses import dataclass, field
 
 from netpulse.router.er605 import ER605Client, RouterAuthError, RouterError, sanitize
+from netpulse.router.links import router_ports
 
 log = logging.getLogger(__name__)
 
@@ -90,6 +92,33 @@ def _reported_bool(value) -> bool | None:
     return None
 
 
+def authentication_faults(rows, now: float) -> list[str]:
+    """Summarize only recent, repeated, WAN-attributed PPPoE failures. Never retain logs."""
+    if not isinstance(rows, list):
+        return []
+    faults = {"WAN1": set(), "WAN2": set()}
+    def stamp(row):
+        try:
+            return dt.datetime.strptime(str(row.get("time")), "%Y-%m-%d %H:%M:%S").timestamp()
+        except (ValueError, AttributeError, OverflowError, OSError):
+            return 0
+    for before, failure, after in zip(rows, rows[1:], rows[2:]):
+        if not all(isinstance(row, dict) for row in (before, failure, after)):
+            continue
+        message = str(failure.get("content", "")).lower()
+        if "pppoe" not in message or "authentication failed" not in message:
+            continue
+        ts = stamp(failure)
+        if not -60 <= now-ts <= 1200 or max(abs(stamp(row)-ts) for row in (before, after)) > 20:
+            continue
+        left, right = (str(row.get("content", "")).upper() for row in (before, after))
+        for wan in faults:
+            if (wan in left and wan in right and "DISCONNECT" in left and "LCP" in right
+                    and not any(other != wan and other in left+right for other in faults)):
+                faults[wan].add(ts)
+    return [wan for wan, stamps in faults.items() if len(stamps) >= 2]
+
+
 def parse_links(online, status2, wans: list[str]) -> dict[str, WanLink]:
     """Combine router-reported WAN status and interface/status2 flags and addresses.
 
@@ -125,7 +154,7 @@ def parse_links(online, status2, wans: list[str]) -> dict[str, WanLink]:
             link.dns_servers = tuple(dns_servers)
             if link.up is None:
                 st = str(s.get("t_linkstatus", s.get("status", ""))).lower()
-                link.up = ("up" in st or "connected" in st) if st else None
+                link.up = _reported_bool(st)
         links[wan] = link
     return links
 
@@ -196,6 +225,8 @@ class RouterWatch:
             "hardware_version": s.hardware_version, "firmware_version": s.firmware_version,
             "checked_at": s.checked_at, "cpu_pct": s.cpu_pct, "mem_pct": s.mem_pct,
             "clients": s.clients, "error": s.error, "paused_until": paused,
+            "pppoe_auth_failures": s.raw.get("pppoe_auth_failures", []),
+            "ethernet_ports": s.raw.get("ethernet_ports", []),
             "next_check": next_check,
             "links_max_age_seconds": self.poll_seconds * 2,
             # Keep WAN resolver addresses internal; they are used only for source-bound
@@ -342,6 +373,20 @@ class RouterWatch:
                 except RouterError:
                     raw["firmware_info"] = {}
                     log.warning("router firmware version is unavailable")
+                if (raw["firmware_info"].get("hardware_version") == "ER605 v2.30"
+                        and raw["firmware_info"].get("firmware_version") == "2.4.10 Build 20260916 Rel.63334"):
+                    try:
+                        raw["ethernet_ports"] = router_ports(c.get("switch","state"))
+                    except RouterError:
+                        raw["ethernet_ports"] = []
+                if (raw["firmware_info"].get("hardware_version") == "ER605 v2.30"
+                        and raw["firmware_info"].get("firmware_version") == "2.4.10 Build 20260916 Rel.63334"
+                        and any(link.interface_up is False for link in
+                                parse_links(raw["online"], raw["status2"], list(self.wans)).values())):
+                    try:
+                        raw["pppoe_auth_failures"] = authentication_faults(c.get("logger", "loglist"), now)
+                    except RouterError:
+                        raw["pppoe_auth_failures"] = []
                 # Needed for the reservation preview's in-LAN and DHCP-pool guard.
                 for key, module, form in (("lan_scopes", "ipgroup", "ipscope_list"),
                                           ("dhcp_settings", "dhcps", "lan")):
