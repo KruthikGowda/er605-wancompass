@@ -1,4 +1,5 @@
 name: Feature request
+labels: ["enhancement"]
 description: Describe a useful change and how you would use it.
 body:
   - type: textarea

@@ -1,16 +1,34 @@
 # WANCompass
 
-WANCompass monitors two Internet connections from a Raspberry Pi or supported Linux host. Its dashboard shows latency, packet loss, jitter, health history, and monitor-only WAN recommendations. Optional features add Telegram reports, router inventory, and owner-reviewed device controls.
+[![Offline checks](https://github.com/KruthikGowda/er605-wancompass/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/KruthikGowda/er605-wancompass/actions/workflows/tests.yml)
+[Latest release](https://github.com/KruthikGowda/er605-wancompass/releases/latest) · [Usage](USAGE.md) · [Router compatibility](docs/ROUTER_PROFILES.md) · [All guides](docs/index.md) · [Discussions](https://github.com/KruthikGowda/er605-wancompass/discussions)
 
-WANCompass is an independent community project, not affiliated with or endorsed by TP-Link. The public project is [KruthikGowda/er605-wancompass](https://github.com/KruthikGowda/er605-wancompass), licensed under the [MIT License](LICENSE). Existing installs keep the `netpulse` package, service, and configuration paths for compatibility.
+**Find out which of your two Internet connections is down, slow or unable to load websites.** WANCompass checks each line from a wired Raspberry Pi or Linux server, keeps history locally and can send Telegram alerts. Your desktop can stay off.
 
-[Downloads](https://github.com/KruthikGowda/er605-wancompass/releases) · [What's new](CHANGELOG.md) · [Guides](docs/index.md) · [Component map](docs/COMPONENTS.md) · [Security](SECURITY.md)
+Free and [MIT licensed](LICENSE). No subscription, cloud account or paid server is required. The default setup uses your own hardware. Router changes are disabled by default.
 
-**Router changes are off by default.** Live control requires explicit owner review and testing with the exact firmware. Start with monitoring.
+## Install with one command
 
-## Try the dashboard
+Use a normal terminal on Debian or Raspberry Pi OS with Python 3.11+, Bash, curl, sha256sum, iproute2, systemd and sudo access. Your router needs two source-based rules. Check [the router guide](docs/ROUTER_PROFILES.md) before choosing two unused addresses.
 
-From the source root with Python 3.11 or newer, run `python3 -m tools.demo`. Open [Overview](http://127.0.0.1:8080/) or [Performance](http://127.0.0.1:8080/performance) for simulated readings. Stop with Ctrl+C. No router login is required.
+```bash
+curl -fsSL https://raw.githubusercontent.com/KruthikGowda/er605-wancompass/main/install.sh | bash
+```
+
+This runs [install.sh](install.sh) from GitHub, verifies the latest full source against its published SHA-256 checksum, then starts the wizard. It asks before installing packages or adding host addresses. Set the two printed routing rules in your router. Keep the dashboard private and save its generated password.
+
+- [Review first or preview without installing](USAGE.md#first-install-on-your-own-hardware)
+- [Upgrade an existing installation](docs/SETUP.md#10-upgrade-and-back-up)
+- [Troubleshoot a failed check](docs/TROUBLESHOOTING.md)
+
+## Dashboard
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard-dark.png">
+  <img src="docs/assets/dashboard-light.png" alt="Simulated WANCompass dashboard showing two usable Internet paths and separate download and upload measurements for each line.">
+</picture>
+
+*Simulated readings from the built-in demo.* From a [source download](https://github.com/KruthikGowda/er605-wancompass/releases/latest), run `python3 -m tools.demo` and open [Overview](http://127.0.0.1:8080/) or [Performance](http://127.0.0.1:8080/performance). No router login is needed.
 
 ## Choose a deployment
 
@@ -23,35 +41,11 @@ From the source root with Python 3.11 or newer, run `python3 -m tools.demo`. Ope
 
 All four work without a desktop. Add a [wired PC](docs/PC_SPEED_AGENT.md) for wired speed measurements or an [Android companion](tools/homepanel/README.md) for a wall display. Use the full source archive for installation. The wheel contains only the core package and web assets.
 
-## Guided first install
+Choose the native monitor for the simplest free installation. The optional local history stack uses your own storage. Third-party hosting and cloud services can incur charges. WANCompass never provisions a paid service.
 
-From the complete source release on a wired Debian or Pi OS host with Python 3.11+, Bash, systemd and iproute2, run one command.
+## Router support
 
-```sh
-sudo python3 -m tools.setup
-```
-
-Choose TP-Link ER605, MikroTik RouterOS, pfSense, OPNsense, UniFi Gateway or another router with source-based routing. The guide prints the two rules to configure in your gateway, offers persistent host aliases with NetworkManager, checks both exits and starts the dashboard. Basic monitoring needs no vendor account or router login. Only the standalone ER605 has a management adapter. You can skip Telegram, Grafana and all companions.
-
-Try `python3 -m tools.setup --plan` to preview without network probes or installation. Read [router choices and troubleshooting](docs/ROUTER_PROFILES.md) before changing your network.
-
-## Manual installation
-
-Follow the [setup guide](docs/SETUP.md) to install prerequisites, clone the repository, choose two free probe addresses, configure both WAN paths, and install the service:
-
-```sh
-sudo apt update
-sudo apt install -y git python3 iproute2 iputils-ping curl traceroute
-git clone --branch v0.3.0 https://github.com/KruthikGowda/er605-wancompass.git ~/wancompass
-cd ~/wancompass
-cp config.example.toml config.toml
-# Edit config.toml with your LAN, router, WAN labels, and plan values.
-sudo env NETPULSE_CONFIG_SOURCE="$PWD/config.toml" bash scripts/install.sh
-```
-
-Replace all example addresses with free addresses in your own LAN. Complete the policy-route setup and verify both WAN paths before relying on the readings.
-
-See [requirements](docs/REQUIREMENTS.md) for the practical host baseline and prerequisites, plus [configuration](docs/CONFIGURATION.md), [Telegram setup](docs/TELEGRAM.md), [troubleshooting](docs/TROUBLESHOOTING.md), and the [documentation index](docs/index.md) for complete guides.
+The setup wizard includes profiles for TP-Link ER605, MikroTik RouterOS, pfSense, OPNsense, UniFi Gateway and generic routers with per-source routing. The standalone ER605 is the only management adapter. See [capabilities and limits](docs/ROUTER_PROFILES.md). Existing installations retain the `netpulse` package, service and configuration paths.
 
 ## What it does
 
@@ -84,10 +78,16 @@ sudo systemctl stop netpulse
 
 The service stores configuration in `/etc/netpulse/config.toml` and history in `/var/lib/netpulse/netpulse.db`. The first install prints a dashboard password once. Keep config, database, Telegram tokens, router credentials, backups, and device inventory private.
 
-For development, use Python 3.11+ and run `python3 -m unittest discover -s tests -t .`. See [CONTRIBUTING.md](CONTRIBUTING.md) and [AI contributor instructions](AGENTS.md).
-
-
 Optional router-reported usage adds live WAN upload/download graphs, observed
 daily totals with collection coverage, and DHCP-identified device rankings.
 Counter completeness was not established on the tested ER605; these are not ISP
 billing totals. See [usage configuration](docs/CONFIGURATION.md#router-reported-bandwidth-observations).
+
+## Community
+
+- [Ask for help](SUPPORT.md) or [share an idea](https://github.com/KruthikGowda/er605-wancompass/discussions).
+- Read the [contributor guide](CONTRIBUTING.md), [component map](docs/COMPONENTS.md), [agent instructions](AGENTS.md) and [code of conduct](CODE_OF_CONDUCT.md).
+- Review the [changelog](CHANGELOG.md) and [roadmap](docs/ROADMAP.md).
+- [Report a vulnerability privately](SECURITY.md). Keep device identifiers, credentials and logs out of public issues.
+
+WANCompass is an independent community project with no affiliation to the router manufacturers.

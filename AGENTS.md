@@ -2,6 +2,8 @@
 
 These instructions guide AI coding agents contributing to WANCompass. Follow the user's request and repository scope. Do not infer permission for external actions or live network changes from the presence of a tool.
 
+Read [Usage](USAGE.md) for the public journey and [Support](SUPPORT.md) for reporting boundaries. The standalone entry point is `install.sh`. Test it with `tests/test_bootstrap.py` and synthetic archives. Never run the installer against an existing host as a routine check.
+
 ## Navigate the repository
 
 ```text
@@ -33,6 +35,8 @@ For onboarding changes, keep the profile registry in `netpulse/router/profiles.p
 - Prefer mocks and synthetic fixtures. Live probes can send real network traffic and require operator authorization. A live probe authorization does not permit router writes.
 
 ## Tests
+
+Use a clean checkout on an unconfigured machine. For installed systems follow [Testing](docs/TESTING.md) and isolate application state from offline fixtures.
 
 When the user requests or authorizes implementation verification, run relevant tests and report exactly what ran:
 

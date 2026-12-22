@@ -1,5 +1,7 @@
 # Setup guide
 
+To download and start the guided installer in one command, see [Usage](../USAGE.md). The standard local setup requires no subscription.
+
 **First installation** — From the full source directory, use `sudo python3 -m tools.setup` for a guided installation. Preview with `python3 -m tools.setup --plan`. The [router profiles](ROUTER_PROFILES.md) explain the manual routing step and capability limits. Use the steps below for a manual installation or an upgrade.
 
 Install WANCompass on a Raspberry Pi running Raspberry Pi OS or Debian 12/13. Python 3.11 or newer is required. See [Requirements](REQUIREMENTS.md) for the practical hardware baseline and full prerequisites. The probe-address helper expects a wired NetworkManager interface named `eth0`; adapt networking for another host or network manager.

@@ -2,6 +2,30 @@
 
 Thanks for contributing. Keep changes focused, describe user-visible effects, preserve safe defaults, and include evidence for behavior changes.
 
+## Start here
+
+You can contribute without a router, paid account or cloud environment. Try the [local demo](USAGE.md), improve a confusing setup step, or add a synthetic regression case. Before starting, read the [code of conduct](CODE_OF_CONDUCT.md). Use [Discussions](https://github.com/KruthikGowda/er605-wancompass/discussions) for design ideas and [issue forms](https://github.com/KruthikGowda/er605-wancompass/issues/new/choose) for reproducible defects. Report security issues [privately](SECURITY.md).
+
+1. Fork the project and clone your fork. Use a focused branch such as `git switch -c fix/setup-preview`.
+2. Reproduce the behavior with synthetic input. Keep private settings, release bundles, database files and signing keys outside the repository.
+3. Add a regression test and make the smallest complete change. Update [Usage](USAGE.md) if a command, requirement or dashboard behavior changes.
+4. Run the relevant checks below and `git diff --check`. Review the staged files. Open a pull request against `main` explaining the user impact and any recovery steps.
+
+On a host with WANCompass already installed, use the [isolated test instructions](docs/TESTING.md) to keep test fixtures separate from protected service settings and pending recovery markers.
+
+### Choose your checks
+
+| Change | Local verification |
+| --- | --- |
+| Onboarding and launcher | `bash -n install.sh` and `python3 -B -m unittest tests.test_bootstrap tests.test_setup` on Linux. Launcher tests use synthetic archives and a fake downloader. |
+| Monitor, API, dashboard or controls | Run the full offline suite below. Inspect the demo on desktop and a narrow viewport for UI changes. |
+| Phone panel | `node --test tools/homepanel/test_server.js tools/homepanel/test_weather.js` with OpenSSL available. |
+| History profiles and bundles | Render both profiles into private directories. Follow [the release checklist](docs/RELEASE_CHECKLIST.md). |
+| Documentation | Check local links, verify example commands and use synthetic identifiers in screenshots. |
+| Every public contribution | Stage only intended files and run `python3 tools/publication_audit.py`. Review the diff manually too. |
+
+No tests require personal tokens. The full suite uses loopback servers and skips live probes by default. Set `NETPULSE_LIVE=0` for offline work. Report skipped checks and the environment used. Keep real host installation, reboots and live router trials separate from the unit suite.
+
 ## Architecture map
 
 See the [component map](docs/COMPONENTS.md) for service ownership, companion apps and deployment options. Run the [release checks](docs/RELEASE_CHECKLIST.md) for packaging, desktop or phone changes.
