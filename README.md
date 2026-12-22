@@ -12,7 +12,7 @@ Free and [MIT licensed](LICENSE). No subscription, cloud account or paid server 
 Use a normal terminal on Debian or Raspberry Pi OS with Python 3.11+, Bash, curl, sha256sum, iproute2, systemd and sudo access. Your router needs two source-based rules. Check [the router guide](docs/ROUTER_PROFILES.md) before choosing two unused addresses.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/KruthikGowda/er605-wancompass/main/install.sh | bash
+curl -fsSL --connect-timeout 5 --retry 3 https://raw.githubusercontent.com/KruthikGowda/er605-wancompass/main/install.sh | bash
 ```
 
 This runs [install.sh](install.sh) from GitHub, verifies the latest full source against its published SHA-256 checksum, then starts the wizard. It asks before installing packages or adding host addresses. Set the two printed routing rules in your router. Keep the dashboard private and save its generated password.
