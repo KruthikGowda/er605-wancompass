@@ -74,6 +74,8 @@ dip_pct = 50                                    # alert when below 50% of that I
 monthly_budget_mb = 0                           # measured payload cap for manual + scheduled tests; 0 disables it
 
 [router]
+# Existing configurations default to er605. Other profiles use source-bound checks only.
+profile = "er605"  # generic, er605, routeros, pfsense, opnsense, unifi
 # Read-only view of the ER605. Easiest setup: sudo python3 tools/router_setup.py
 # The password lives in credentials_file (root:netpulse, mode 640), never here.
 enabled = false

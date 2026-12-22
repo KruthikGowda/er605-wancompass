@@ -234,7 +234,7 @@ def main() -> int:
         cfg = load(CONFIG)
         if not cfg.router.enabled:
             raise ValueError("ER605 monitoring is disabled in NetPulse configuration")
-        credentials = load_router_credentials(cfg.router.credentials_file)
+        credentials = load_router_credentials(cfg.router)
         client = ER605Client(cfg.router.host, credentials.username, credentials.password,
                              credentials.cert_sha256)
         with client.session() as router:

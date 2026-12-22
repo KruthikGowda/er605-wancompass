@@ -69,7 +69,7 @@ def main():
         if os.geteuid() != 0:
             raise SystemExit("Run with sudo.")
         cfg = load(CONFIG)
-        creds = load_router_credentials(cfg.router.credentials_file)
+        creds = load_router_credentials(cfg.router)
         client = ER605Client(cfg.router.host, creds.username, creds.password, creds.cert_sha256)
         with client.session() as c:
             found = matches(rows(c, "dhcps", "reservation"))
@@ -84,7 +84,7 @@ def main():
     if os.geteuid() != 0:
         raise SystemExit("Run with sudo.")
     cfg = load(CONFIG)
-    creds = load_router_credentials(cfg.router.credentials_file)
+    creds = load_router_credentials(cfg.router)
     client = ER605Client(cfg.router.host, creds.username, creds.password, creds.cert_sha256)
     success = False
     add_started = False

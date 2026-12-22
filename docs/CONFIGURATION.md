@@ -35,10 +35,13 @@ Thresholds set absolute and baseline-relative limits for degraded/bad health and
 
 ### `[router]`
 
+Choose a [router profile](ROUTER_PROFILES.md). Only `er605` can enable management, traffic, presence, syslog or control features.
+
 | Key | Default | Purpose |
 |---|---:|---|
 | `enabled` | `false` | Enable optional ER605 polling and inventory. |
-| `host` | router-local address | ER605 host/address. Set for the local network. |
+| `profile` | `er605` for legacy settings | `generic`, `er605`, `routeros`, `pfsense`, `opnsense` or `unifi`. The guided installer defaults to `generic`. |
+| `host` | router-local address | Gateway address. Only the ER605 integration uses this for login. |
 | `poll_minutes` | `10` | Interval between full authenticated polls. Each login can end an existing Omada browser session. |
 | `credentials_file` | `/etc/netpulse/router.toml` | Separate protected router credentials and certificate pin. |
 | `controls_enabled` | `false` | Allow owner-reviewed manual device route/reservation operations after readiness checks. |

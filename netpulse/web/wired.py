@@ -133,6 +133,7 @@ class Bridge:
         phone = self.board.get_extra("phone_wifi")
         return {"agent": agent, "now": now, "paths": paths, "tests": history[-180:], "router": stats,
                 "phone": phone.snapshot() if phone else None,
+                "router_profile": snap.get("router_profile"),
                 "ethernet": links_data, "cloud":dashboard_link(),
                 "pi_running": bool(getattr(getattr(mon, "tester", None), "running", False))}
 

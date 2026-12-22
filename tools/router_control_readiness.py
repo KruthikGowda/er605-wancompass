@@ -196,7 +196,7 @@ def main() -> None:
     if overdue:
         print("A NetPulse service start may return these preferences to Auto after fresh router checks.")
 
-    creds = load_router_credentials(cfg.router.credentials_file)
+    creds = load_router_credentials(cfg.router)
     client = ER605Client(cfg.router.host, creds.username, creds.password, creds.cert_sha256)
     try:
         with client.session() as router:

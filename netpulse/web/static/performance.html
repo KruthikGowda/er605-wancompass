@@ -84,7 +84,7 @@ td,td:first-child,td:nth-child(2){border:0;padding:0;text-align:left}td:before{c
 <body>
 <main>
 <header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M24 7 18.5 18.5 8 25 13.5 13.5Z" fill="var(--sea)"/><circle cx="16" cy="16" r="2" fill="var(--panel)"/></svg>WANCompass</div>
-<nav><a id="home" href="/">Network overview</a><a href="#ethernet">Ethernet &amp; Decos</a><a id="historyLink" href="#history">Wired history</a><span class="mute" id="updated">Connecting…</span></nav></header>
+<nav><a id="home" href="/">Network overview</a><a id="ethernetLink" href="#ethernet">Ethernet links</a><a id="historyLink" href="#history">Wired history</a><span class="mute" id="updated">Connecting…</span></nav></header>
 <section class="row hero"><div><div class="kicker" id="scope">Internet performance</div><h1 id="headline">Checking both paths</h1><p class="mute" id="summary">Waiting for fresh measurements.</p></div>
 <div class="actions"><select id="hours" aria-label="Graph range"><option value="1">Last hour</option><option value="6">6 hours</option><option value="24">24 hours</option></select>
 <button id="run" disabled>Test wired speed ↗</button></div></section>
@@ -101,7 +101,7 @@ td,td:first-child,td:nth-child(2){border:0;padding:0;text-align:left}td:before{c
 <div class="tools">
 <article><div class="kicker">Wired PC · Cloudflare</div><h2 id="agent">Checking agent</h2><p id="pcSeen"></p><p id="schedule">Starts automatically after Windows sign-in. One daily test per eligible path after 04:00. Busy links wait.</p><div id="budget"></div></article>
 <article><h2>Local Wi-Fi</h2><p>Check the path from this device to the wired PC. Both devices must be on your LAN.</p><a id="wifi" hidden target="_blank" rel="noopener noreferrer">Launch LibreSpeed ↗</a><small id="noWifi">Waiting for the PC</small></article>
-<article><h2>Grafana</h2><p id="chartScope">Explore traffic, packet loss and latency over time. Local Grafana records while the PC is on.</p><a id="cloudCharts" hidden target="_blank" rel="noopener noreferrer">Open cloud dashboard ↗</a><a id="charts" hidden href="http://127.0.0.1:3270/d/home-wan" target="_blank" rel="noopener noreferrer">Local PC charts ↗</a><small id="noCharts">Available on the wired PC</small></article>
+<article><h2>Grafana</h2><p id="chartScope">Optional history can run on a Linux server, a private VPS or the desktop agent.</p><a id="cloudCharts" hidden target="_blank" rel="noopener noreferrer">Open cloud dashboard ↗</a><a id="charts" hidden href="http://127.0.0.1:3270/d/home-wan" target="_blank" rel="noopener noreferrer">Local PC charts ↗</a><small id="noCharts">Available on the wired PC</small></article>
 </div>
 <section id="history" class="panel"><div class="row"><div><h2>Wired test history</h2><p class="mute">Historical results • Download and upload in Mbps • Latency in ms</p></div>
 <select id="filter" aria-label="Filter by connection"><option value="">Both WANs</option><option>WAN1</option><option>WAN2</option></select></div>
@@ -118,8 +118,8 @@ let data=null,usage={},limit=8,busy=false,queued=0;
 function graph(el,name){
  const span=Number($('hours').value)*3600,t=data.now,points=(usage.points||[]).filter(x=>x.wan===name&&x.ts>=t-span&&x.ts<=t);
  const w=Math.max(190,el.clientWidth),left=36,top=14,end=w-3,bottom=121;
- const keys=data.isolated?['loss_pct']:['down_mbps','up_mbps'];
- const max=data.isolated?100:Math.max(1,Math.ceil(Math.max(0,...points.flatMap(x=>keys.map(k=>x[k]||0)))*1.12));
+ const keys=data.lossGraph?['loss_pct']:['down_mbps','up_mbps'];
+ const max=data.lossGraph?100:Math.max(1,Math.ceil(Math.max(0,...points.flatMap(x=>keys.map(k=>x[k]||0)))*1.12));
  let svg='',samples=0;
  for(const v of [0,.5,1]){
    const y=bottom-(bottom-top)*v;
@@ -131,12 +131,12 @@ function graph(el,name){
      if(!Number.isFinite(p[k])){last=null;continue}
      const x=left+(end-left)*(1-(t-p.ts)/span),y=bottom-(bottom-top)*p[k]/max;
      if(last&&p.ts-last.t<=Math.max(80,usage.bucket*1.9))svg+='<path stroke="'+color+'" fill="none" stroke-width="2" d="M'+last.x+' '+last.y+'L'+x+' '+y+'"/>';
-     svg+='<circle cx="'+x+'" cy="'+y+'" r="2.3" fill="'+color+'"><title>'+esc(when(p.ts))+' · '+fmt(p[k],data.isolated?'%':' Mbps')+'</title></circle>';
+     svg+='<circle cx="'+x+'" cy="'+y+'" r="2.3" fill="'+color+'"><title>'+esc(when(p.ts))+' · '+fmt(p[k],data.lossGraph?'%':' Mbps')+'</title></circle>';
      last={x,y,t:p.ts};samples++;
    }
  }
  svg+='<text x="'+left+'" y="141">'+esc(new Date((t-span)*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}))+'</text><text x="'+end+'" y="141" text-anchor="end">Now</text>';
- el.innerHTML='<svg role="img" aria-label="'+esc(name)+' · '+(data.isolated?'Loss percentage':'Traffic in Mbps')+'">'+svg+'</svg>'+(!samples?'<div class="empty">No samples in this period</div>':'');
+ el.innerHTML='<svg role="img" aria-label="'+esc(name)+' · '+(data.lossGraph?'Loss percentage':'Traffic in Mbps')+'">'+svg+'</svg>'+(!samples?'<div class="empty">No samples in this period</div>':'');
 }
 function renderHistory(){
  const rows=(data.tests||[]).filter(r=>!$('filter').value||r.wan===$('filter').value).sort((a,b)=>b.ts-a.ts);
@@ -168,8 +168,9 @@ function selectSlot(h){
 }
 function showLinks(d,stale){
  const host=$('ethernet');
- host.hidden=!d;
- if(!d)return;
+ host.hidden=!d || !Object.keys(d).length;
+ $('ethernetLink').hidden=host.hidden;
+ if(host.hidden)return;
  const router=!stale&&d.router_ports?.length===5&&data.now-d.router_checked<=1200?d.router_ports:[];
  const equipment=!stale&&data.now-d.checked<115?d.devices||[]:[];
  const sw=equipment.length&&d.switch_ports?.length===8&&data.now-d.switch_checked<=150?d.switch_ports:[];
@@ -243,9 +244,11 @@ function compareLines(){
 function draw(){
  if(!data)return;
  const a=data.agent,paths=data.paths,good=paths.filter(p=>p.web_total&&p.web_passes===p.web_total).length,stale=Math.abs(Date.now()/1000-data.now)>100;
- $('scope').textContent=data.isolated?'Direct Pi probes · Limited monitoring':'Internet performance';
+ const probesOnly=data.router_profile && !data.router_profile.counters;
+
+ $('scope').textContent=probesOnly?data.router_profile.name:data.isolated?'Direct Pi probes · Limited monitoring':'Internet performance';
  $('headline').textContent=stale?'Monitoring is stale':paths.length!==2?'Waiting for both paths':good===2?'Both paths are online':good===1?'One path needs attention':'Check both connections';
- $('summary').textContent=data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':data.cloud?.active?'The Pi tracks Internet health and traffic and sends measurements to Grafana Cloud around the clock. Wired PC tests run when the desktop is available.':'The Pi tracks Internet health and traffic around the clock. Grafana history and wired PC tests require the desktop monitor to be running.';
+ $('summary').textContent=probesOnly?'Direct checks show packet loss, latency and jitter on each line. Router traffic counters are off.':data.isolated?'Router counters and automatic tests are waiting for the Pi integration. The graphs show packet loss to one external target.':data.cloud?.active?'The Pi tracks Internet health and traffic and sends measurements to Grafana Cloud around the clock. Wired PC tests run when the desktop is available.':'The Pi tracks Internet health and traffic around the clock. Grafana history and wired PC tests require the desktop monitor to be running.';
  $('updated').textContent='Sampled '+when(data.now);
  compareLines();
  $('phoneTest').hidden=!data.phone;
@@ -289,8 +292,8 @@ function draw(){
   (ratio===null?'':'<div class="tick"><div class="track"><div class="fill" style="width:'+Math.min(ratio,100)+'%"></div></div>'+Math.round(ratio)+'% of '+Number(p.plan)+' Mbps plan</div>')+
   (pi&&pc?'<div class="pi-test">Previous wired PC · '+esc(when(pc.ts))+' · ↓ '+fmt(pc.down_mbps)+' / ↑ '+fmt(pc.up_mbps)+' Mbps</div>':'')+
   (p.pi_failed_at?'<div class="pi-test">Pi check failed · '+esc(when(p.pi_failed_at))+'</div>':'')+
-  (data.isolated?'':'<div class="row physical" style="margin-top:14px"><span class="kicker">Current traffic</span><strong>↓ '+fmt(stale?null:p.down_mbps)+' · ↑ '+fmt(stale?null:p.up_mbps)+' Mbps</strong></div>')+
-  '<div class="chart"></div><div class="legend">'+(data.isolated?'<span class="key" style="--swatch:var(--sea)">Ping loss · %</span>':'<span class="key" style="--swatch:var(--sea)">Down '+fmt(stale?null:p.down_mbps,' Mbps')+'</span><span class="key" style="--swatch:var(--sky)">Up '+fmt(stale?null:p.up_mbps,' Mbps')+'</span>')+'</div>'+
+  (data.lossGraph?'':'<div class="row physical" style="margin-top:14px"><span class="kicker">Current traffic</span><strong>↓ '+fmt(stale?null:p.down_mbps)+' · ↑ '+fmt(stale?null:p.up_mbps)+' Mbps</strong></div>')+
+  '<div class="chart"></div><div class="legend">'+(data.lossGraph?'<span class="key" style="--swatch:var(--sea)">Ping loss · %</span>':'<span class="key" style="--swatch:var(--sea)">Down '+fmt(stale?null:p.down_mbps,' Mbps')+'</span><span class="key" style="--swatch:var(--sky)">Up '+fmt(stale?null:p.up_mbps,' Mbps')+'</span>')+'</div>'+
   '<div class="stats">'+[['Latency',fmt(p.rtt_ms,' ms')],['Loss',fmt(p.loss_pct,'%')],['Jitter',fmt(p.jitter_ms,' ms')]].map(v=>'<div><small>'+v[0]+'</small><strong>'+v[1]+'</strong></div>').join('')+'</div>'+
   (a.outcomes?.[p.name]?'<p class="mute">Desktop agent · '+esc(states[a.outcomes[p.name]])+'</p>':'')+'</article>';
  }).join('');
@@ -304,7 +307,10 @@ async function refresh(){
  if(rs.status===401){location.assign('/login?next=/performance');return}
  if(!rs.ok)throw Error();
  data=await rs.json();
- usage=await fetch('/api/usage?hours='+hours,{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+ const noCounters=data.router_profile && !data.router_profile.counters;
+ data.lossGraph=data.isolated || noCounters;
+ const series=noCounters?'/api/history':'/api/usage';
+ usage=await fetch(series+'?hours='+hours,{cache:'no-store'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
  if($('notice').dataset.error){$('notice').textContent='';delete $('notice').dataset.error}
  draw();
  }catch{ $('notice').textContent='Feed unavailable. Retained values may be stale.';$('notice').dataset.error='1';$('run').disabled=true;$('headline').textContent='Waiting for the monitor'; }

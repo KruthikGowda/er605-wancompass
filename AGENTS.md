@@ -21,6 +21,8 @@ Read the relevant implementation and tests before editing. Keep core decisions i
 
 Use the [component map](docs/COMPONENTS.md) to locate each runtime. The monitor must work without a desktop, cloud service, Docker or tablet. Keep the desktop stack separate from Linux history. Reuse the fixed-label metrics and dashboard generator.
 
+For onboarding changes, keep the profile registry in `netpulse/router/profiles.py`, the interactive flow in `tools/setup.py` and offline scenarios in `tests/test_setup.py`. Run `python3 -m tools.setup --plan` with synthetic addresses. A profile does not grant management capability. Keep new profiles probe-only until a separate adapter is implemented and reviewed.
+
 ## Safety rules
 
 - Global `monitor` and `dry-run` recommendations never apply router changes.

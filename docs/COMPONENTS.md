@@ -4,6 +4,7 @@ WANCompass is one source repository. Earlier WANPilot and NetPulse names refer t
 
 | Responsibility | Source | Verification or guide |
 | --- | --- | --- |
+| First installation and router selection | `tools/setup.py`, `netpulse/router/profiles.py` | [Profiles](ROUTER_PROFILES.md) |
 | Service startup, configuration, schedules | `netpulse/main.py`, `config.py`, `config.example.toml` | [Configuration](CONFIGURATION.md) |
 | Source-bound checks and recommendations | `netpulse/probes/`, `health/`, `decision/`, `speedtest.py` | [Setup](SETUP.md) |
 | ER605 adapters, inventory and group controls | `netpulse/router/`, `devices/` | [Safety gates](LIVE_VALIDATION_RUNBOOK.md) |
@@ -17,7 +18,7 @@ WANCompass is one source repository. Earlier WANPilot and NetPulse names refer t
 | Home Assistant sensors | [Example](home-assistant.md), `tools/validate_home_assistant.py` | [Automation roadmap](HOME_AUTOMATION_ROADMAP.md) |
 | Offline regression fixtures, privacy and release checks | `tests/`, `tools/publication_audit.py`, `.github/` | [Release checklist](RELEASE_CHECKLIST.md) |
 
-Paths to adjacent Python modules in the first five rows are relative to `netpulse/`. The core wheel ships only that package and its web assets. Use the full source release for all other components. The optional tools have their own prerequisites. Building a wall panel requires an Android SDK and operator-managed signing and trust material.
+Paths to adjacent Python modules in the first six rows are relative to `netpulse/`. The core wheel ships only that package and its web assets. Use the full source release for all other components. The optional tools have their own prerequisites. Building a wall panel requires an Android SDK and operator-managed signing and trust material.
 
 ## Boundaries for maintainers
 

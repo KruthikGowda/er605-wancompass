@@ -45,6 +45,7 @@ from netpulse.probes.presence import (MAX_CLIENTS_PER_SCAN, MAX_CLIENT_ROWS_TO_S
 from netpulse.devices.presence import PresenceSettings, PresenceTracker
 from netpulse.devices.identity import display_name as display_device_name, normalize_mac
 from netpulse.freshness import age_seconds
+from netpulse.router.profiles import PROFILES
 from netpulse.router.er605 import ER605Client, RouterError
 from netpulse.router.control import (ControlError, RouterControl, observed_netpulse_route,
                                      summarize_group_routes)
@@ -2365,6 +2366,10 @@ class Monitor:
         telegram_delivery = delivery_stats() if self.cfg.telegram.enabled and callable(delivery_stats) else None
         snap = {
             "version": __version__,
+            "router_profile": {"id": self.cfg.router.profile,
+                               "name": PROFILES[self.cfg.router.profile].name,
+                               "configured": self.router is not None,
+                               "counters": bool(self.router and self.cfg.router.traffic_usage_enabled)},
             "mode": self.cfg.mode,
             "updated": now,
             "targets": list(self.cfg.probe.targets),
@@ -2807,7 +2812,7 @@ def _make_router(cfg: Config) -> RouterWatch | None:
     if not cfg.router.enabled:
         return None
     try:
-        creds = config_mod.load_router_credentials(cfg.router.credentials_file)
+        creds = config_mod.load_router_credentials(cfg.router)
     except (OSError, ValueError) as e:
         log.error("router checks disabled: %s", e)
         return None

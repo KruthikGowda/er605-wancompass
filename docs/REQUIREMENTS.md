@@ -21,9 +21,9 @@ The included probe-IP helper assumes a wired Ethernet interface named `eth0`, ma
 
 ## Network and router prerequisites
 
-- Two Internet connections connected to a **standalone TP-Link ER605**. Router adapter behavior is firmware-specific; consult [ER605 API and safety notes](er605-api.md) before enabling optional router features.
+- Two Internet connections on a gateway capable of matching two /32 source addresses independently. See [router profiles](ROUTER_PROFILES.md). Optional management requires a standalone TP-Link ER605. Router adapter behavior is firmware-specific; consult [ER605 API and safety notes](er605-api.md) before enabling optional router features.
 - Two unused probe IPv4 addresses in the same LAN subnet. Keep them outside the DHCP pool and existing static assignments, and exclude/reserve them in the router so DHCP cannot give them to another device. The host's ordinary management address is separate.
-- Two ER605 source policy rules, one pinning each probe address to its corresponding WAN only. The host and router need Internet access for their respective probes and path verification.
+- Two source policy rules, one pinning each probe address to its corresponding WAN only. The host and router need Internet access for their respective probes and path verification.
 
 Initial setup requires you to configure the router's WANs, DHCP pool, and probe policy rules. Optional device controls can manage reviewed reservations and device routes after their separate activation checks. Router behavior is firmware-specific. Internet pause/resume currently accepts only ER605 firmware `2.3.3 Build 20251029 Rel.18054`; other builds require code compatibility review and live acceptance before this feature can be enabled. See the [ER605 API and safety notes](er605-api.md). Setup and verification steps are in the [setup guide](SETUP.md).
 

@@ -35,7 +35,7 @@ class RouterTrialAdapter:
     def __init__(self, cfg, *, protected_ips, ready, client=None):
         self.cfg, self.protected_ips, self.ready = cfg, list(protected_ips), ready
         if client is None:
-            credentials = load_router_credentials(cfg.router.credentials_file)
+            credentials = load_router_credentials(cfg.router)
             client = ER605Client(cfg.router.host, credentials.username, credentials.password,
                                  credentials.cert_sha256)
         self.client = client
