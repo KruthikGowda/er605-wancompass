@@ -7,7 +7,7 @@ The local dashboard, monitoring, history, reports and installer are free. You ne
 On Debian 12/13 or a compatible Raspberry Pi OS installation, open an interactive terminal with Bash, curl, Python 3.11+, sha256sum, iproute2, systemd and sudo access. Check [router compatibility](docs/ROUTER_PROFILES.md) and choose two unused addresses outside DHCP. Then run one command as your ordinary user.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/KruthikGowda/er605-wancompass/main/install.sh | bash
+curl -fsSL --connect-timeout 5 --retry 3 https://raw.githubusercontent.com/KruthikGowda/er605-wancompass/main/install.sh | bash
 ```
 
 The command executes the [public launcher](install.sh) from this repository. It fetches the latest stable release manifest, downloads that version's full source and checks its SHA-256 digest before extraction. The source stays in a new folder under your home directory. Save the path it prints. The wizard requests administrator access for installation. Do not run the initial download with sudo.
@@ -15,12 +15,14 @@ The command executes the [public launcher](install.sh) from this repository. It 
 Both the checksum and source come from GitHub. This checks the download against the published file. It cannot independently authenticate a compromised publisher. To read the launcher before running it, download it first.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/KruthikGowda/er605-wancompass/main/install.sh -o wancompass-install.sh
+curl -fsSL --connect-timeout 5 --retry 3 https://raw.githubusercontent.com/KruthikGowda/er605-wancompass/main/install.sh -o wancompass-install.sh
 less wancompass-install.sh
 bash wancompass-install.sh --download-only
 ```
 
 Review the extracted files and run `sudo python3 -m tools.setup` in that folder when ready. For a guided preview without package installs, WAN probes, address changes or service changes, use `bash wancompass-install.sh --plan`. Both options download source. From an existing source checkout, `python3 -m tools.setup --plan` works offline.
+
+The command limits initial connection attempts and retries transient download errors. If no wizard appears, use the review-first steps above and check the curl output. A successful installation ends with a dashboard address. If a terminal reports a certificate or digest error, stop and verify your system clock, network and release. Never turn off certificate or checksum checks.
 
 ### Walk through the prompts
 
