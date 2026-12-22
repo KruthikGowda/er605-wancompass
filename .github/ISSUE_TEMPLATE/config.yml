@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Installation and router questions
+    url: https://github.com/KruthikGowda/er605-wancompass/discussions
+    about: Ask for help or share a setup with identifying details removed.
+  - name: Report a vulnerability privately
+    url: https://github.com/KruthikGowda/er605-wancompass/security/advisories/new
+    about: Keep vulnerabilities and sensitive details out of public issues.

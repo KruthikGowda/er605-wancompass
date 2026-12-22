@@ -6,6 +6,8 @@ One wired Linux server can check two Internet lines without a vendor account, ro
 
 ## Start the guide
 
+For automatic download and verification, use the [one-command launcher](../USAGE.md).
+
 Use the [complete source release](https://github.com/KruthikGowda/er605-wancompass/releases/latest) on a wired Debian or Raspberry Pi OS host with systemd, Python 3.11+, Bash and iproute2. Run from the extracted directory. Review the source before running it with administrator privileges.
 
 ```sh

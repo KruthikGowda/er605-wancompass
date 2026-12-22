@@ -12,6 +12,8 @@
 
 The two optional Linux Compose profiles below run Prometheus and Grafana only. They consume the same fixed-label metrics and share the same dashboard. A VPS receives traffic totals, performance, availability and host readings. No dashboard password, control API, client list or router login needs to leave the LAN. Keep both hosts private and trusted. A tunnel outage creates a gap in remote history. Local monitoring continues.
 
+**Cost** — Choose native monitoring on existing hardware for a free setup. Rented VPS instances, metered connectivity and external cloud plans can incur charges. No external service is provisioned automatically.
+
 ## 1. Install the home monitor
 
 Use the [setup guide](SETUP.md) for an existing Pi or wired Debian host, including the two source addresses and path verification. Review the network interface before running the address helper. Keep router writes disabled. Use a stable release from the [downloads page](https://github.com/KruthikGowda/er605-wancompass/releases). The full source includes installation scripts, systemd units and companions. The Python wheel includes the core runtime and web assets only.

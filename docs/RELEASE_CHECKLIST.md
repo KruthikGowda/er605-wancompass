@@ -37,6 +37,14 @@ Smoke-test `python3 -m tools.demo` on loopback. Confirm both WAN paths on `/api/
 - Keep Internet controls disabled until the deployment passes every gate in
   [Internet controls](internet-controls.md). A public release does not complete those gates.
 
+## Launcher compatibility
+
+See [Testing](TESTING.md) for clean guest acceptance and separation from any installed service.
+
+- Keep a single `wancompass-X.Y.Z.tar.gz` entry in the latest release's `SHA256SUMS` with lowercase SHA-256, two spaces and the exact filename. Publish the corresponding `vX.Y.Z` tag. Include the matching top-level directory and no links or special files.
+- On a disposable systemd host run the bootstrap tests, then check `bash install.sh --download-only` and `bash install.sh --plan`. Keep the current stable installer compatible with the previous release until the new assets are public.
+- Verify the public command anonymously after publishing. Check dashboard authentication, both path records and persistence across reboot. Record simulated exits separately from real gateway acceptance.
+
 ## Publication
 
 - Confirm the project name, repository destination, MIT licensing, and reviewed snapshot with the owner.

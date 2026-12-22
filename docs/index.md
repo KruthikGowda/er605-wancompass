@@ -2,6 +2,8 @@
 
 [Deployment options](DEPLOYMENT.md) · [Component map](COMPONENTS.md) · [Release history](../CHANGELOG.md)
 
+[Usage](../USAGE.md) · [Get help](../SUPPORT.md) · [Contributing](../CONTRIBUTING.md) · [Community guidelines](../CODE_OF_CONDUCT.md)
+
 ## Getting started
 
 [Guided installation and router choices](ROUTER_PROFILES.md) covers the one-command setup.
@@ -36,6 +38,8 @@
 - [Release checklist](RELEASE_CHECKLIST.md): release preparation.
 
 ## Contributing
+
+- [Testing guide](TESTING.md) covers clean installations, existing-host isolation and acceptance checks.
 
 - [Contributing guide](../CONTRIBUTING.md): architecture, development checks, and pull request expectations.
 - [AI contributor instructions](../AGENTS.md): repository map, safe operation boundaries, and privacy.

@@ -1,4 +1,5 @@
 name: Bug report
+labels: ["bug"]
 description: Report a reproducible problem without exposing your network or credentials.
 body:
   - type: markdown
