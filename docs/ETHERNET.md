@@ -60,11 +60,12 @@ community. The setup command stores the community in a root-owned file readable
 only by the `netpulse` group:
 
 ```sh
-sudo apt install snmp
 sudo python3 /opt/netpulse/tools/es208g_snmp_setup.py --plan
 sudo python3 /opt/netpulse/tools/es208g_snmp_setup.py
 ```
 
+The plan reports whether `snmpwalk` is already installed; if it is missing,
+install the Debian `snmp` package before continuing.
 The second command prompts for the switch LAN address and hides the community
 input. It changes only Pi-local files; it does not enable SNMP on the switch or
 change router rules. Restart `netpulse.service` after confirming the switch
