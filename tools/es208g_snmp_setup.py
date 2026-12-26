@@ -6,6 +6,7 @@ import getpass
 import ipaddress
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -37,7 +38,10 @@ def main() -> int:
         print("Read-only ES208G collector prerequisites:")
         print("1. Verify the switch hardware revision and firmware support SNMPv1/v2c.")
         print("2. Configure read-only SNMP access on the switch and restrict its trusted host to this Pi.")
-        print("3. Install the Debian snmp package on the Pi, then rerun without --plan.")
+        if shutil.which("snmpwalk"):
+            print("3. Net-SNMP tools are already installed on this host.")
+        else:
+            print("3. Install Net-SNMP tools (Debian package: snmp), then rerun without --plan.")
         print("This command does not change switch settings or router rules.")
         return 0
     if os.geteuid() != 0:
