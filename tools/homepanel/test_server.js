@@ -8,9 +8,13 @@ const sample=(name,value,label='')=>({name,value,label});
 function state(now){return {receivedAt:now,metrics:clean({metrics:[sample('wc_monitor_export_ok',1),
  sample('wc_agent_seen_seconds',now),sample('wc_web_passes',2,'WAN1'),sample('wc_rate_down_mbps',80,'WAN1'),
  sample('wc_er605_checked_seconds',now),sample('wc_er605_link_mbps',1000,'P1'),
- sample('wc_lan_checked_seconds',now),sample('wc_lan_replies_pct',100,'Deco A')]})};}
+ sample('wc_lan_checked_seconds',now),sample('wc_lan_replies_pct',100,'Deco A'),
+ sample('wc_es208g_checked_seconds',now),sample('wc_es208g_port_up',1,'P1'),
+ sample('wc_es208g_link_mbps',1000,'P1'),sample('wc_es208g_port_up',0,'P8')]})};}
 test('expired or future observations cannot masquerade as live/healthy',()=>{
  const s=state(1000);assert.equal(compose(s,1000,{}).wans[0].down,80);
+ assert.equal(compose(s,1000,{}).switch.ports[0].mbps,1000);
+ assert.equal(compose(s,1000,{}).switch.ports[7].up,false);
  for(const now of [900,1080]){const d=compose(s,now,{});assert.equal(d.pi.fresh,false);
   assert.equal(d.wans[0].webPasses,null);assert.equal(d.wans[0].down,null);assert.equal(d.router.ports[0].mbps,null);}
  const d=compose({...s,receivedAt:1042},1042,{});assert.equal(d.pi.fresh,true);

@@ -41,6 +41,38 @@ with all eight entries. Each entry contains integer `port`, Boolean `up`,
 negotiated `mbps` and `duplex`. A current feed expires after 150 seconds.
 Saved readings are always labelled and excluded from live metrics.
 
+## Optional live ES208G port telemetry
+
+WANCompass can poll the ES208G over read-only SNMPv2c once per equipment
+sample. It reads only standard `ifOperStatus`, `ifSpeed` and the optional
+EtherLike-MIB duplex status table. It never sends SNMP SETs. The collector
+accepts exactly eight unambiguous interface indexes and expires readings after
+150 seconds. Port labels are fixed P1–P8; no device names or addresses enter
+metrics.
+
+First check the ES208G hardware revision and firmware in its own management
+page. SNMP availability depends on both. Some vendor firmware releases add
+SNMP support only for listed ES208G revisions; do not upgrade firmware as part
+of monitoring setup. Enable read-only SNMP in the switch interface yourself,
+restrict its trusted host to the Pi, and use a dedicated community. SNMPv2c
+does not encrypt traffic, so keep it on the trusted LAN and use a unique
+community. The setup command stores the community in a root-owned file readable
+only by the `netpulse` group:
+
+```sh
+sudo apt install snmp
+sudo python3 /opt/netpulse/tools/es208g_snmp_setup.py --plan
+sudo python3 /opt/netpulse/tools/es208g_snmp_setup.py
+```
+
+The second command prompts for the switch LAN address and hides the community
+input. It changes only Pi-local files; it does not enable SNMP on the switch or
+change router rules. Restart `netpulse.service` after confirming the switch
+setting. If SNMP is not configured or the firmware does not support it, the
+dashboard continues to show the switch telemetry as unavailable. Disable the
+feature by removing `/etc/netpulse/es208g-snmp.json` and
+`/etc/netpulse/es208g-snmp/`, then restart NetPulse.
+
 ## Retention and availability
 
 The Pi keeps 24 hours of probe results and ER605 port rates in

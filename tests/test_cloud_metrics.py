@@ -61,7 +61,7 @@ class CloudMetrics(unittest.TestCase):
         d=dashboard("cloud-metrics",True)
         self.assertEqual(d["uid"],"wancompass-pi")
         self.assertTrue(d["editable"])
-        self.assertEqual(len(d["panels"]),24)
+        self.assertEqual(len(d["panels"]),27)
         self.assertIn("wc_wifi_test_down_mbps",str(d["panels"]))
         for p in d["panels"]:
             self.assertEqual(p["datasource"]["uid"],"cloud-metrics")
@@ -69,3 +69,6 @@ class CloudMetrics(unittest.TestCase):
                 self.assertEqual(t["datasource"]["uid"],"cloud-metrics")
                 self.assertIn("wc_agent_seen_seconds",t["expr"])
         self.assertEqual(dashboard()["uid"],"home-wan")
+        titles={panel["title"] for panel in d["panels"]}
+        self.assertIn("ES208G  /  Negotiated link speed",titles)
+        self.assertIn("ES208G  /  Port link state",titles)

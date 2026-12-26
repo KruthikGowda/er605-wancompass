@@ -14,8 +14,9 @@ FAMILIES = set('monitor_export_ok agent_seen_seconds wired_pc_connected wired_pc
                'rate_down_mbps rate_up_mbps today_down_bytes today_up_bytes wired_down_mbps '
                'wired_up_mbps wired_idle_ms wired_loaded_ms wired_timestamp_seconds er605_link_mbps '
                'er605_checked_seconds lan_checked_seconds lan_replies_pct lan_rtt_ms '
+               'es208g_port_up es208g_link_mbps es208g_checked_seconds '
                'pi_available_mib pi_free_gib pi_temp_c'.split())
-LABELS = {'','WAN1','WAN2','P1','P2','P3','P4','P5','Deco A','Deco B','ES208G'}
+LABELS = {'','WAN1','WAN2','P1','P2','P3','P4','P5','P6','P7','P8','Deco A','Deco B','ES208G'}
 LINE = re.compile(r'^(wc_[a-z0-9_]+)(?:\{(wan|port|device)="([^"]+)"\})? ([0-9.eE+\-]+)$')
 
 

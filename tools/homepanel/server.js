@@ -11,8 +11,9 @@ const FAMILIES = new Set(['wc_monitor_export_ok','wc_agent_seen_seconds','wc_wir
  'wc_today_down_bytes','wc_today_up_bytes','wc_wired_down_mbps','wc_wired_up_mbps',
  'wc_wired_idle_ms','wc_wired_loaded_ms','wc_wired_timestamp_seconds','wc_er605_link_mbps',
  'wc_er605_checked_seconds','wc_lan_checked_seconds','wc_lan_replies_pct','wc_lan_rtt_ms',
- 'wc_pi_available_mib','wc_pi_free_gib','wc_pi_temp_c']);
-const LABELS = new Set(['','WAN1','WAN2','P1','P2','P3','P4','P5','Deco A','Deco B','ES208G']);
+ 'wc_pi_available_mib','wc_pi_free_gib','wc_pi_temp_c','wc_es208g_port_up','wc_es208g_link_mbps',
+ 'wc_es208g_checked_seconds']);
+const LABELS = new Set(['','WAN1','WAN2','P1','P2','P3','P4','P5','P6','P7','P8','Deco A','Deco B','ES208G']);
 function equal(a,b) {
  const x=Buffer.from(String(a||'')), y=Buffer.from(String(b||''));
  return x.length===y.length && crypto.timingSafeEqual(x,y);
@@ -36,6 +37,7 @@ function compose(state, now, automation, phoneSpeed) {
  const fresh=receivedAge!==null && receivedAge<=40 && age!==null && age>=-5 && age<=70 && get('wc_monitor_export_ok')===1;
  const recent=(name,limit)=>{const t=get(name);return fresh&&t!==null&&now-t>=-5&&now-t<=limit;};
  const lanFresh=recent('wc_lan_checked_seconds',115);
+ const switchFresh=recent('wc_es208g_checked_seconds',150);
  const wan=name=>({name,webPasses:fresh?get('wc_web_passes',name):null,
   loss:fresh?get('wc_loss_pct',name):null,rtt:fresh?get('wc_rtt_ms',name):null,
   jitter:fresh?get('wc_jitter_ms',name):null,down:fresh?get('wc_rate_down_mbps',name):null,
@@ -50,6 +52,11 @@ function compose(state, now, automation, phoneSpeed) {
   router:{cpu:fresh?get('wc_cpu_pct'):null,memory:fresh?get('wc_mem_pct'):null,
    ports:['P1','P2','P3','P4','P5'].map(label=>({name:label,
     mbps:recent('wc_er605_checked_seconds',1200)?get('wc_er605_link_mbps',label):null}))},
+  switch:{fresh:switchFresh,ports:['P1','P2','P3','P4','P5','P6','P7','P8'].map(label=>{
+   const status=switchFresh?get('wc_es208g_port_up',label):null;
+   return {name:label,up:status===null?null:status===1,
+    mbps:switchFresh&&status===1?get('wc_es208g_link_mbps',label):null};
+  })},
   lan:['Deco A','Deco B','ES208G'].map(name=>({name,replies:lanFresh?get('wc_lan_replies_pct',name):null,
    rtt:lanFresh?get('wc_lan_rtt_ms',name):null})),
   automation,phoneSpeed:phoneSpeed||null,history:(state.history||[]).filter(x=>now-x.t<=1200)};
