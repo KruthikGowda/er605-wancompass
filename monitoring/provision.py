@@ -51,22 +51,31 @@ def dashboard(datasource="wancompass", cloud=False):
     panel("ER605  /  Negotiated link speed", "Mbps",
           [("wc_er605_link_mbps"+router, "{{port}}")], 0, 33, 16, 5, True, 0)
     panel("Router reading age", "s", [("time() - wc_er605_checked_seconds", "Age")], 16, 33, 8, 5, True, 0)
-    panel("LAN  /  Round-trip latency", "ms", [("wc_lan_rtt_ms"+lan, "{{device}}")], 0, 38, decimals=2)
-    panel("LAN  /  Replies to Pi probes", "percent", [("wc_lan_replies_pct"+lan, "{{device}}")], 12, 38)
+    panel("LAN  /  Round-trip latency", "ms", [("wc_lan_rtt_ms"+lan, "{{device}}")], 0, 38, 12, 6, decimals=2)
+    panel("LAN  /  Replies to Pi probes", "percent", [("wc_lan_replies_pct"+lan, "{{device}}")], 12, 38, 12, 6)
+    switch = " and on() (time() - wc_es208g_checked_seconds < 150)"
+    panel("ES208G  /  Negotiated link speed", "Mbps",
+          [("wc_es208g_link_mbps"+switch, "{{port}}")], 0, 44, 16, 5, True, 0)
+    panel("ES208G  /  Port link state", "short",
+          [("wc_es208g_port_up"+switch, "{{port}}")], 16, 44, 8, 5, True, 0)
+    panels[-1]["fieldConfig"]["defaults"].update(
+        mappings=[{"type":"value","options":{"0":{"text":"Down","color":"orange"},
+                                           "1":{"text":"Up","color":"green"}}}])
+    panel("ES208G reading age", "s", [("time() - wc_es208g_checked_seconds", "Age")], 0, 49, 8, 4, True, 0)
     for i,(key,title,unit) in enumerate((("available_mib","Available memory","MiB"),
                                         ("free_gib","Disk free","GiB"),("temp_c","Temperature","celsius"))):
-        panel("Pi  /  "+title,unit,[("wc_pi_"+key+lan,title)],i*8,46,8,6)
-    panel("PC speed agent", "short", [("wc_wired_pc_connected","Agent")],0,52,12,4,True,0)
+        panel("Pi  /  "+title,unit,[("wc_pi_"+key+lan,title)],i*8,53,8,6)
+    panel("PC speed agent", "short", [("wc_wired_pc_connected","Agent")],0,59,12,4,True,0)
     panels[-1]["fieldConfig"]["defaults"].update(
         mappings=[{"type":"value","options":{"0":{"text":"Offline","color":"orange"},
                                            "1":{"text":"Connected","color":"green"}}}])
     panel("PC last connected", "s", [("time() - wc_wired_pc_seen_seconds","Last heartbeat")],
-          12,52,12,4,True,0)
+          12,59,12,4,True,0)
     for i,(source_name,caption) in enumerate((("pi","Pi checks"),("wifi","Verified Wi-Fi"))):
         metric = "wc_"+source_name+"_test_"
         panel(caption+"  /  Last result", "Mbps",
-              [(metric+"down_mbps","{{wan}} down"),(metric+"up_mbps","{{wan}} up")],0,56+5*i,16,5,True)
-        panel(caption+"  /  Age","s",[("time() - "+metric+"timestamp_seconds","{{wan}}")],16,56+5*i,8,5,True)
+              [(metric+"down_mbps","{{wan}} down"),(metric+"up_mbps","{{wan}} up")],0,63+5*i,16,5,True)
+        panel(caption+"  /  Age","s",[("time() - "+metric+"timestamp_seconds","{{wan}}")],16,63+5*i,8,5,True)
     return {"uid":"wancompass-pi" if cloud else "home-wan",
             "title":"WANCompass / Home network" if cloud else "WANCompass / Internet performance",
             "editable":cloud,

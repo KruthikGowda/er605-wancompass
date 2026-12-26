@@ -325,7 +325,7 @@ public final class MainActivity extends Activity {
         }
         left.addView(wans,new LinearLayout.LayoutParams(-1,0,1.55f));addGap(left,12);
         LinearLayout links=card("WI-FI & RENEWALS");lan=text("Waiting for home network checks",14,INK,false);links.addView(lan,new LinearLayout.LayoutParams(-1,0,1));
-        ports=text("",12,MUTED,false);links.addView(ports,lp(-1,32));left.addView(links,new LinearLayout.LayoutParams(-1,0,.8f));
+        ports=text("",12,MUTED,false);links.addView(ports,lp(-1,46));left.addView(links,new LinearLayout.LayoutParams(-1,0,.8f));
         LinearLayout a=card("SMART HOME  /  VIVO");automation=text("Connecting",18,INK,true);a.addView(automation,new LinearLayout.LayoutParams(-1,0,1));
         right.addView(a,new LinearLayout.LayoutParams(-1,0,1));addGap(right,12);
         LinearLayout p=card("HOME MONITOR  /  PI");piHealth=text("Connecting",18,INK,true);p.addView(piHealth,new LinearLayout.LayoutParams(-1,0,1));
@@ -449,7 +449,16 @@ public final class MainActivity extends Activity {
         StringBuilder ps=new StringBuilder("Router cable links: ");JSONObject router=data.optJSONObject("router");JSONArray portList=router==null?null:router.optJSONArray("ports");
         int gigabit=0,seenPorts=0,activePorts=0;
         if(portList!=null)for(int i=0;i<portList.length();i++){JSONObject port=portList.optJSONObject(i);double speed=number(port,"mbps");if(finite(speed)){seenPorts++;if(speed>0)activePorts++;if(speed==1000)gigabit++;}}
-        ports.setText(!fresh||seenPorts==0?"Router cable speeds: waiting for a fresh check":gigabit==5?"All 5 router cable links are running at 1 Gbps":activePorts+" of "+seenPorts+" router cable links active \u00b7 "+gigabit+" at 1 Gbps");
+        String routerText=!fresh||seenPorts==0?"Router cable speeds: waiting for a fresh check":gigabit==5?"Router cables: all 5 at 1 Gbps":activePorts+" of "+seenPorts+" router cables active \u00b7 "+gigabit+" at 1 Gbps";
+        JSONObject switchData=data.optJSONObject("switch");JSONArray switchPorts=switchData==null?null:switchData.optJSONArray("ports");
+        int switchSeen=0,switchUp=0,switchGigabit=0;
+        if(current&&switchData!=null&&switchData.optBoolean("fresh")&&switchPorts!=null)for(int i=0;i<switchPorts.length();i++){
+            JSONObject port=switchPorts.optJSONObject(i);if(port==null||port.isNull("up"))continue;switchSeen++;
+            if(port.optBoolean("up")){switchUp++;if(number(port,"mbps")==1000)switchGigabit++;}
+        }
+        String switchText=switchSeen!=8?"Switch ports: waiting for current telemetry":switchUp==8&&switchGigabit==8?"Switch: all 8 ports up at 1 Gbps":
+            "Switch: "+switchUp+" of 8 up \u00b7 "+switchGigabit+" at 1 Gbps";
+        ports.setText(routerText+"\n"+switchText);
         JSONObject agent=data.optJSONObject("pc");boolean online=current&&agent!=null&&agent.optBoolean("online");
         pc.setText(online?"PC speed-test runner online":"PC speed-test runner offline \u00b7 home monitoring continues");pc.setTextColor(online?GREEN:AMBER);
         services.setText("Vivo dashboard   "+(current?"Online":"Unavailable")+"\n\nVivo automation   "+(current&&a!=null&&a.optBoolean("online")?"Running":"Unknown / unavailable")+"\n\nPi network monitor   "+(fresh?"Fresh data":"Stale / unavailable"));

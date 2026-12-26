@@ -29,7 +29,7 @@ Initial setup requires you to configure the router's WANs, DHCP pool, and probe 
 
 ## Optional features
 
-- **SNMP diagnostics:** only for the optional SNMP discovery/validation tools; install the `snmp` package when you intend to run those tools. The core monitor does not require SNMP.
+- **SNMP diagnostics and optional ES208G link polling:** install the `snmp` package only if you intend to use the optional SNMP tools or have enabled supported read-only SNMP on an ES208G. Core monitoring does not require SNMP.
 - **Telegram reports:** your own Telegram bot and private chat, configured locally. See [Telegram setup](TELEGRAM.md). Never put bot tokens in the repository or public issues.
 - **Home Assistant:** a separate Home Assistant installation if you want the optional read-only REST sensors. See [Home Assistant](home-assistant.md).
 - **Backups:** a writable destination accessible to the service user. For off-host backups, mount your own private NAS share with appropriate credentials and permissions; the SMB setup helper needs `smbclient`, `cifs-utils`, `util-linux`, and systemd. Backups are optional and disabled by default; see [configuration](CONFIGURATION.md#backup).

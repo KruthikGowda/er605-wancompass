@@ -17,6 +17,14 @@ from netpulse.storage.sqlite import known_device
 
 SETTINGS = Path("/etc/netpulse/links.json")
 SWITCH_FEED = Path("/run/wancompass-wired/es208g.json")
+SWITCH_SNMP_SETTINGS = Path("/etc/netpulse/es208g-snmp.json")
+SWITCH_SNMP_CONFIG = Path("/etc/netpulse/es208g-snmp/snmp.conf")
+SWITCH_SNMP_OIDS = {
+    "name": ".1.3.6.1.2.1.31.1.1.1.1",
+    "up": ".1.3.6.1.2.1.2.2.1.8",
+    "speed": ".1.3.6.1.2.1.2.2.1.5",
+    "duplex": ".1.3.6.1.2.1.10.7.2.1.19",
+}
 
 
 def router_ports(rows):
@@ -74,6 +82,102 @@ def read_object(path):
     except (OSError, ValueError):
         pass
     return {}
+
+
+def _snmp_table(text, oid, kind):
+    """Parse one numeric Net-SNMP walk, requiring an unambiguous port index."""
+    values = {}
+    if not isinstance(text, str) or len(text) > 32768:
+        return {}
+    pattern = re.compile(r"^" + re.escape(oid) + r"\.(\d+)\s*=\s*(?:STRING|INTEGER|Gauge32|Gauge|Counter32):\s*(.+?)\s*$")
+    for line in text.splitlines():
+        match = pattern.fullmatch(line.strip())
+        if not match:
+            continue
+        index, raw = int(match.group(1)), match.group(2)
+        if not 1 <= index <= 8 or index in values:
+            return {}
+        if kind == "name":
+            found = re.fullmatch(r'(?:STRING:\s*)?"?([A-Za-z0-9_./ -]{1,64})"?', raw)
+            if not found:
+                return {}
+            values[index] = found.group(1).strip()
+        elif kind == "up":
+            found = re.fullmatch(r"(?:up|down|testing|unknown|dormant|notPresent|lowerLayerDown)?\s*\(?([1-7])\)?", raw, re.I)
+            if not found:
+                return {}
+            values[index] = int(found.group(1))
+        elif kind == "duplex":
+            found = re.fullmatch(r"(?:unknown|halfDuplex|fullDuplex)?\s*\(?([1-3])\)?", raw, re.I)
+            if not found:
+                return {}
+            values[index] = int(found.group(1))
+        else:
+            if not re.fullmatch(r"\d+", raw):
+                return {}
+            values[index] = int(raw)
+    return values
+
+
+def poll_es208g(now=None):
+    """Read an opted-in ES208G SNMPv2c snapshot. This function never sends SETs."""
+    settings = read_object(SWITCH_SNMP_SETTINGS)
+    try:
+        address = ipaddress.ip_address(settings.get("host"))
+    except (ValueError, TypeError):
+        return {}
+    if address.version != 4 or not address.is_private or address.is_loopback or address.is_link_local:
+        return {}
+    try:
+        mode = SWITCH_SNMP_CONFIG.stat().st_mode
+        if not SWITCH_SNMP_CONFIG.is_file() or mode & 0o027:
+            return {}
+    except OSError:
+        return {}
+    if not shutil.which("snmpwalk"):
+        return {}
+    system_config = "/etc/snmp:/usr/local/etc/snmp:/usr/local/share/snmp:/usr/local/lib/snmp"
+    env = {**os.environ, "LC_ALL": "C", "SNMPCONFPATH": system_config + ":" + str(SWITCH_SNMP_CONFIG.parent)}
+    tables = {}
+    for key, oid in SWITCH_SNMP_OIDS.items():
+        try:
+            result = subprocess.run(["snmpwalk", "-v2c", "-t", "1", "-r", "0", "-On",
+                                     str(address), oid], capture_output=True, text=True,
+                                    timeout=2, env=env, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return {}
+        if result.returncode != 0:
+            # Duplex MIB is optional; unknown duplex remains visibly unverified.
+            if key == "duplex":
+                tables[key] = {}
+                continue
+            return {}
+        tables[key] = _snmp_table(result.stdout, oid, key)
+    required = set(range(1, 9))
+    if set(tables["name"]) != set(tables["up"]) or set(tables["up"]) != set(tables["speed"]):
+        return {}
+    port_map = {}
+    for index, name in tables["name"].items():
+        match = re.fullmatch(r"(?i)(?:port\s*|p\s*|(?:gigabitethernet|ethernet|ge|gi)\s*)?(\d+)(?:/(\d+))?(?:/(\d+))?",name)
+        if not match:
+            return {}
+        port_number = int(next(group for group in reversed(match.groups()) if group is not None))
+        if port_number not in required or port_number in port_map:
+            return {}
+        port_map[port_number] = index
+    if set(port_map) != required:
+        return {}
+    ports = []
+    for number in range(1, 9):
+        index = port_map[number]
+        up = tables["up"][index] == 1
+        raw_speed = tables["speed"][index]
+        speed = raw_speed // 1_000_000 if up and raw_speed > 0 else None
+        if up and speed not in (10, 100, 1000):
+            return {}
+        duplex = {2: "half", 3: "full"}.get(tables["duplex"].get(index)) if up else None
+        ports.append({"port": number, "up": up, "mbps": speed, "duplex": duplex})
+    return {"model": "ES208G", "ts": time.time() if now is None else now, "ports": ports}
 
 
 def probe(address, mac, interface):
@@ -143,8 +247,12 @@ class Equipment:
             rate = int((Path("/sys/class/net")/self.nic/"speed").read_text())
         except (OSError, ValueError):
             rate = None
+        switch_reachable = any(d["key"] == "switch" and d["state"] in ("reachable", "partial")
+                               for d in devices)
+        switch_snapshot = poll_es208g() if switch_reachable else {}
         self.last = {"checked":time.time(), "devices":devices, "pi":pi_health(self.path),
-                     "pi_mbps":rate if rate in (10,100,1000,2500) else None}
+                     "pi_mbps":rate if rate in (10,100,1000,2500) else None,
+                     "switch_snapshot":switch_snapshot}
 
     def watch(self,board):
         while True:
@@ -163,7 +271,7 @@ class Equipment:
         sample = self.last
         if not 0 <= now-sample.get("checked",0) <= 115:
             return {}
-        source = read_object(SWITCH_FEED)
+        source = sample.get("switch_snapshot") or read_object(SWITCH_FEED)
         switch_up = any(d["key"]=="switch" and d["state"] in ("reachable","partial") for d in sample["devices"])
         ports = switch_ports(source,now) if switch_up else []
         mapping = self.config.get("ports",{})

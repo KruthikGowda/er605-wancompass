@@ -1,12 +1,14 @@
 import tempfile
 import datetime
+import subprocess
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from monitoring.agent import Agent, link_metrics
 
-from netpulse.router.links import Equipment, router_ports, switch_ports, probe
+from netpulse.router.links import Equipment, router_ports, switch_ports, probe, poll_es208g, _snmp_table
 from netpulse.web import app
 from netpulse.web.wired import Bridge
 from netpulse.storage import sqlite
@@ -42,6 +44,46 @@ class Links(unittest.TestCase):
         for bad in ({"mbps":"Auto"},{"port":2},{"port":False},{"up":1}):
             ports = [{**self.record["ports"][0],**bad}]+self.record["ports"][1:]
             self.assertEqual(switch_ports({**self.record,"ports":ports},110),[])
+
+    def test_snmp_parser_requires_complete_numeric_port_tables(self):
+        oid = ".1.3.6.1.2.1.2.2.1.8"
+        text = "\n".join(f"{oid}.{i} = INTEGER: {'up' if i < 8 else 'down'}({1 if i < 8 else 2})"
+                          for i in range(1,9))
+        parsed = _snmp_table(text,oid,"up")
+        self.assertEqual(parsed[1],1)
+        self.assertEqual(parsed[8],2)
+        self.assertEqual(_snmp_table(text+f"\n{oid}.9 = INTEGER: up(1)",oid,"up"),{})
+        self.assertEqual(_snmp_table(text+f"\n{oid}.1 = INTEGER: up(1)",oid,"up"),{})
+
+    def test_snmp_collector_is_read_only_and_emits_only_complete_eight_port_snapshot(self):
+        from netpulse.router import links
+        with tempfile.TemporaryDirectory() as tmp:
+            community = Mock()
+            community.stat.return_value=SimpleNamespace(st_mode=0o100640)
+            community.is_file.return_value=True
+            community.parent=tmp
+            def walk(oid, rows):
+                return subprocess.CompletedProcess([],0,"\n".join(f"{oid}.{i} = {value}" for i,value in rows.items()),"")
+            outputs=[]
+            up_oid,speed_oid,duplex_oid=(links.SWITCH_SNMP_OIDS[k] for k in ("up","speed","duplex"))
+            name_oid=links.SWITCH_SNMP_OIDS["name"]
+            outputs.append(walk(name_oid,{i:f'STRING: "GigabitEthernet1/0/{i}"' for i in range(1,9)}))
+            outputs.append(walk(up_oid,{i:f"INTEGER: {'up' if i!=7 else 'down'}({1 if i!=7 else 2})" for i in range(1,9)}))
+            outputs.append(walk(speed_oid,{i:f"Gauge32: {1_000_000_000 if i!=7 else 0}" for i in range(1,9)}))
+            outputs.append(walk(duplex_oid,{i:"INTEGER: fullDuplex(3)" for i in range(1,9)}))
+            with patch.object(links,"SWITCH_SNMP_SETTINGS"), \
+                 patch.object(links,"read_object",return_value={"host":"192.168.0.10"}), \
+                 patch.object(links,"SWITCH_SNMP_CONFIG",community), \
+                 patch.object(links.shutil,"which",return_value="/usr/bin/snmpwalk"), \
+                 patch.object(links.subprocess,"run",side_effect=outputs) as run:
+                result=poll_es208g(now=1234)
+            self.assertEqual(result["ts"],1234)
+            self.assertEqual(len(result["ports"]),8)
+            self.assertEqual(result["ports"][0],{"port":1,"up":True,"mbps":1000,"duplex":"full"})
+            self.assertEqual(result["ports"][6],{"port":7,"up":False,"mbps":None,"duplex":None})
+            self.assertEqual(run.call_count,4)
+            self.assertTrue(all("-v2c" in c.args[0] and "-c" not in c.args[0] for c in run.call_args_list))
+            self.assertNotIn("private",str(run.call_args_list))
 
     def test_isolate_equipment_identity(self):
         e = Equipment("unused",{"network":"192.0.2.0/24","ports":{"a":3,"b":3}})
@@ -87,6 +129,16 @@ class Links(unittest.TestCase):
         self.assertNotIn("Deco B",out)
         self.assertNotIn("234",out)
         self.assertEqual(link_metrics({**d,"now":1550}),"")
+
+    def test_switch_metrics_are_fixed_label_and_expire_with_sample(self):
+        d={"now":335,"ethernet":{"switch_checked":300,"switch_ports":
+           [{"port":i,"up":i!=8,"mbps":1000 if i!=8 else None} for i in range(1,9)]}}
+        out=link_metrics(d)
+        self.assertIn('wc_es208g_port_up{port="P1"} 1',out)
+        self.assertIn('wc_es208g_link_mbps{port="P1"} 1000',out)
+        self.assertIn('wc_es208g_port_up{port="P8"} 0',out)
+        self.assertNotIn('wc_es208g_link_mbps{port="P8"}',out)
+        self.assertEqual(link_metrics({**d,"now":451}),"")
 
     def test_wired_budget_recovers_from_verified_results(self):
         a=Agent.__new__(Agent)

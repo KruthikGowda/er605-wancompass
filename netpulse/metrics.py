@@ -30,6 +30,15 @@ def link_metrics(data):
                     add(f'lan_rtt_ms{{device="{label}"}}',item.get("rtt"))
         for key in ("available_mib","free_gib","temp_c"):
             add("pi_"+key,links.get("pi",{}).get(key))
+    if recent(links.get("switch_checked"),150):
+        for port in links.get("switch_ports",[]):
+            n=port.get("port")
+            if type(n) is int and 1 <= n <= 8 and type(port.get("up")) is bool:
+                label=f'port="P{n}"'
+                add(f'es208g_port_up{{{label}}}',int(port["up"]))
+                if port["up"]:
+                    add(f'es208g_link_mbps{{{label}}}',port.get("mbps"))
+        add("es208g_checked_seconds",links["switch_checked"])
     return "".join(lines)
 
 
