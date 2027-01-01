@@ -14,15 +14,15 @@ Issues = "https://github.com/KruthikGowda/er605-wancompass/issues"
 
 [project.optional-dependencies]
 ha-validation = [
-    "Jinja2>=3.1,<4",
-    "PyYAML>=6.0,<7",
+    "Jinja2>=3.1.6,<4",
+    "PyYAML>=6.0.5,<7",
 ]
 
 [project.scripts]
 netpulse = "netpulse.main:run"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
